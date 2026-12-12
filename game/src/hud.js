@@ -5,7 +5,26 @@
 import { LAYOUT, MODES } from './config.js';
 import { roundRect, drawBee } from './art.js';
 import { cellXY, openNeighbours } from './maze.js';
-import { pollenCount, pollenDone, flightMapShare, elapsedMs, rating, PHASE } from './state.js';
+import {
+  pollenCount, pollenDone, flightMapShare, elapsedMs, rating, remainingFlowers, PHASE,
+} from './state.js';
+import { optimalRoute } from './solver.js';
+import { RULES } from './config.js';
+
+// Projected honey efficiency if the bee flies perfectly from here:
+// optimal / (steps so far + optimal remaining). Cached per bee position.
+let paceCache = { key: '', text: '' };
+function paceText(run) {
+  const key = run.bee + ':' + run.pollenMask + ':' + run.steps;
+  if (paceCache.key !== key) {
+    const remaining = optimalRoute(run.maze, run.bee, remainingFlowers(run)).steps;
+    const projected = run.steps + remaining;
+    const eff = projected > 0 ? run.optimalSteps / projected : 1;
+    const grade = RULES.ratingBands.find((b) => eff >= b.at).grade;
+    paceCache = { key, text: 'pace: ' + grade + ' (' + Math.round(eff * 100) + '% honey)' };
+  }
+  return paceCache.text;
+}
 
 export const formatTime = (ms) => {
   const total = Math.floor(ms / 1000);
@@ -29,7 +48,7 @@ function bigNumber(ctx, text, x, y, colour = '#fff6da') {
 /** The flight map: explored corridors light up, the rest stays night. */
 function drawFlightMap(ctx, run, x, y, w) {
   const { maze } = run;
-  const cell = Math.min(w / maze.cols, 168 / maze.rows);
+  const cell = Math.min(w / maze.cols, 146 / maze.rows);
   const mw = cell * maze.cols, mh = cell * maze.rows;
   const ox = x + (w - mw) / 2;
   ctx.fillStyle = 'rgba(6,12,28,0.9)';
@@ -63,7 +82,9 @@ function drawFlightMap(ctx, run, x, y, w) {
   ctx.fillStyle = '#ffd54f';
   ctx.font = `bold ${Math.max(9, cell * 0.9)}px Verdana, sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('EXIT', ox + (exit.x + 0.5) * cell, y + (exit.y + 0.5) * cell);
+  const exitLabelX = Math.min(ox + (exit.x + 0.5) * cell, ox + mw - 20);
+  ctx.fillText('EXIT', exitLabelX, y + (exit.y + 0.5) * cell);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   const bee = cellXY(maze, run.bee);
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#f39c12';
@@ -109,7 +130,7 @@ export function drawPanel(ctx, run, t, ui) {
   label(ctx, 'POLLEN', colA, 276);
   const total = run.maze.flowers.length, got = pollenCount(run);
   for (let i = 0; i < total; i++) {
-    const fx = colA + 18 + i * 42, fy = 306;
+    const fx = colA + 16 + i * 37, fy = 306;
     ctx.fillStyle = i < got ? '#ffd54f' : 'rgba(255,255,255,0.18)';
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2 + t * 0.4;
@@ -128,18 +149,22 @@ export function drawPanel(ctx, run, t, ui) {
   const mapH = drawFlightMap(ctx, run, colA, 368, w - 32);
 
   const objectiveY = 368 + mapH + 34;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = pollenDone(run) ? '#ffe082' : '#dbe8ff';
   ctx.font = 'bold 18px Georgia, serif';
   ctx.fillText(pollenDone(run) ? 'The hive is open — fly home!' : 'Gather every daisy, then the hive', colA, objectiveY);
+  ctx.fillStyle = 'rgba(220,232,255,0.85)';
+  ctx.font = '15px Verdana, sans-serif';
+  ctx.fillText('Nectar ×' + run.nectarTaken.size + '   ·   ' + paceText(run), colA, objectiveY + 28);
   if (run.mode.ghost) {
     const ghostShare = run.ghostAt / Math.max(1, run.optimalPath.length - 1);
     ctx.fillStyle = 'rgba(160,220,255,0.25)';
-    roundRect(ctx, colA, objectiveY + 12, w - 32, 12, 6); ctx.fill();
+    roundRect(ctx, colA, objectiveY + 44, w - 32, 12, 6); ctx.fill();
     ctx.fillStyle = '#8fd8ff';
-    roundRect(ctx, colA, objectiveY + 12, (w - 32) * ghostShare, 12, 6); ctx.fill();
+    roundRect(ctx, colA, objectiveY + 44, (w - 32) * ghostShare, 12, 6); ctx.fill();
     ctx.fillStyle = '#bfe9ff';
     ctx.font = '13px Verdana, sans-serif';
-    ctx.fillText('GHOST BEE ' + Math.round(ghostShare * 100) + '% home', colA, objectiveY + 42);
+    ctx.fillText('GHOST BEE ' + Math.round(ghostShare * 100) + '% home', colA, objectiveY + 74);
   }
 
   const buttons = [];

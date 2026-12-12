@@ -80,9 +80,11 @@ export function renderStaticLayer(run, geo) {
   }
   drawGlow(ctx, 86, 74, 90, 'rgba(255,238,180,0.55)');
   ctx.fillStyle = '#f7ead0';
-  ctx.beginPath(); ctx.arc(86, 74, 30, 0, 7); ctx.fill();
-  ctx.fillStyle = pal.sky;
-  ctx.beginPath(); ctx.arc(102, 64, 26, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(86, 74, 28, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(210,190,150,0.55)';
+  for (const [cx, cy, cr] of [[76, 66, 6], [96, 84, 4.5], [88, 58, 3.5]]) {
+    ctx.beginPath(); ctx.arc(cx, cy, cr, 0, 7); ctx.fill();
+  }
 
   // Moss floor: a soft checker with speckles, framed by a stone edge.
   const { cell } = geo;
@@ -301,7 +303,7 @@ function drawNectar(ctx, x, y, cell, t) {
 /** The bee herself, big enough to read at thumbnail size. */
 export function drawBee(ctx, x, y, cell, t, facing, pollen, ghost = false) {
   const bob = Math.sin(t * 5.2) * cell * 0.045;
-  const s = cell * 0.62;
+  const s = cell * 0.74;
   ctx.save();
   ctx.translate(x, y + bob);
   ctx.scale(facing, 1);
@@ -370,7 +372,7 @@ function drawMist(ctx, run, geo, beeXY, t) {
   const fog = document.createElement('canvas');
   fog.width = geo.w; fog.height = geo.h;
   const f = fog.getContext('2d');
-  f.fillStyle = 'rgba(168,186,220,0.88)';
+  f.fillStyle = 'rgba(150,170,210,0.74)';
   f.fillRect(0, 0, geo.w, geo.h);
   f.globalCompositeOperation = 'destination-out';
   // Explored cells keep a faint memory through the mist.
