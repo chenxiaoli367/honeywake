@@ -1,0 +1,475 @@
+// Honeywake's night-garden art, all drawn with canvas paths: no images, no
+// fonts to load, nothing over the network. The expensive parts (hedges,
+// floor, moonlit sky) render once to an offscreen static layer; glows are
+// pre-rendered sprites. A frame is then one drawImage plus the living
+// things, with no shadowBlur anywhere in the per-frame path.
+
+import { LAYOUT } from './config.js';
+import { cellXY } from './maze.js';
+import { makeRng } from './rng.js';
+import { pollenCount, pollenDone, ghostPosition } from './state.js';
+
+/** Geometry of one garden on screen: cell size and maze origin. */
+export function sceneGeometry(maze) {
+  const cell = Math.floor(Math.min(LAYOUT.mazeW / maze.cols, LAYOUT.mazeH / maze.rows));
+  const w = cell * maze.cols, h = cell * maze.rows;
+  return {
+    cell, w, h,
+    ox: LAYOUT.mazeX + (LAYOUT.mazeW - w) / 2,
+    oy: LAYOUT.mazeY + (LAYOUT.mazeH - h) / 2,
+  };
+}
+export const cellCenter = (geo, maze, i) => {
+  const { x, y } = cellXY(maze, i);
+  return { x: geo.ox + (x + 0.5) * geo.cell, y: geo.oy + (y + 0.5) * geo.cell };
+};
+export function pixelToCell(geo, maze, px, py) {
+  const x = Math.floor((px - geo.ox) / geo.cell);
+  const y = Math.floor((py - geo.oy) / geo.cell);
+  if (x < 0 || y < 0 || x >= maze.cols || y >= maze.rows) return -1;
+  return y * maze.cols + x;
+}
+
+// Pre-rendered radial glow sprites, one per colour, reused every frame.
+const glowCache = new Map();
+function glowSprite(colour) {
+  if (!glowCache.has(colour)) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(64, 64, 2, 64, 64, 64);
+    grad.addColorStop(0, colour);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 128, 128);
+    glowCache.set(colour, c);
+  }
+  return glowCache.get(colour);
+}
+function drawGlow(ctx, x, y, radius, colour, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.drawImage(glowSprite(colour), x - radius, y - radius, radius * 2, radius * 2);
+  ctx.restore();
+}
+
+/** The static night garden: sky, moon, moss floor and leafy hedge walls. */
+export function renderStaticLayer(run, geo) {
+  const { maze, garden } = run;
+  const pal = garden.palette;
+  const rng = makeRng(run.seed + ':art:' + garden.id);
+  const layer = document.createElement('canvas');
+  layer.width = LAYOUT.width;
+  layer.height = LAYOUT.height;
+  const ctx = layer.getContext('2d');
+
+  const sky = ctx.createLinearGradient(0, 0, 0, LAYOUT.height);
+  sky.addColorStop(0, pal.sky);
+  sky.addColorStop(1, pal.deep);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, LAYOUT.width, LAYOUT.height);
+
+  // Stars and a crescent moon watching over the hedge tops.
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = `rgba(255,246,214,${rng.range(0.15, 0.8)})`;
+    const r = rng.range(0.6, 1.9);
+    ctx.beginPath();
+    ctx.arc(rng.range(0, LAYOUT.width), rng.range(0, LAYOUT.height), r, 0, 7);
+    ctx.fill();
+  }
+  drawGlow(ctx, 86, 74, 90, 'rgba(255,238,180,0.55)');
+  ctx.fillStyle = '#f7ead0';
+  ctx.beginPath(); ctx.arc(86, 74, 30, 0, 7); ctx.fill();
+  ctx.fillStyle = pal.sky;
+  ctx.beginPath(); ctx.arc(102, 64, 26, 0, 7); ctx.fill();
+
+  // Moss floor: a soft checker with speckles, framed by a stone edge.
+  const { cell } = geo;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  roundRect(ctx, geo.ox - 14, geo.oy - 14, geo.w + 28, geo.h + 28, 22); ctx.fill();
+  for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
+    ctx.fillStyle = (x + y) % 2 ? pal.floorA : pal.floorB;
+    ctx.fillRect(geo.ox + x * cell, geo.oy + y * cell, cell + 1, cell + 1);
+  }
+  for (let i = 0; i < maze.cols * maze.rows * 3; i++) {
+    ctx.fillStyle = `rgba(190,255,190,${rng.range(0.03, 0.10)})`;
+    ctx.beginPath();
+    ctx.arc(geo.ox + rng.range(0, geo.w), geo.oy + rng.range(0, geo.h), rng.range(1, 2.6), 0, 7);
+    ctx.fill();
+  }
+
+  drawHedges(ctx, run, geo, rng);
+  return layer;
+}
+
+// Hedges are drawn per wall segment as layered leaf clusters: a dark body,
+// mid-green puffs, bright tips, then the garden's signature plant on top.
+function drawHedges(ctx, run, geo, rng) {
+  const { maze, garden } = run;
+  const pal = garden.palette;
+  const { cell } = geo;
+  const thick = Math.max(10, cell * 0.36);
+  const segments = [];
+  for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
+    const walls = maze.walls[y * maze.cols + x];
+    if (walls & 1) segments.push([x, y, x + 1, y]);
+    if (walls & 8) segments.push([x, y, x, y + 1]);
+    if (y === maze.rows - 1 && (walls & 4)) segments.push([x, y + 1, x + 1, y + 1]);
+    if (x === maze.cols - 1 && (walls & 2)) segments.push([x + 1, y, x + 1, y + 1]);
+  }
+  const point = (gx, gy) => [geo.ox + gx * cell, geo.oy + gy * cell];
+
+  ctx.lineCap = 'round';
+  for (const [pass, colour, width] of [
+    [0, 'rgba(0,0,0,0.45)', thick + 7],
+    [1, pal.hedgeLo, thick + 3],
+    [2, pal.hedge, thick],
+  ]) {
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (const [x1, y1, x2, y2] of segments) {
+      const [ax, ay] = point(x1, y1);
+      const [bx, by] = point(x2, y2);
+      ctx.moveTo(ax, ay + (pass === 0 ? 4 : 0));
+      ctx.lineTo(bx, by + (pass === 0 ? 4 : 0));
+    }
+    ctx.stroke();
+  }
+
+  // Leaf puffs along every segment, seeded so the garden is stable.
+  for (const [x1, y1, x2, y2] of segments) {
+    const puffs = Math.max(3, Math.round(cell / 9));
+    for (let i = 0; i <= puffs; i++) {
+      const t = i / puffs;
+      const [px, py] = point(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
+      const jx = px + rng.range(-thick * 0.22, thick * 0.22);
+      const jy = py + rng.range(-thick * 0.22, thick * 0.22);
+      const r = thick * rng.range(0.30, 0.46);
+      ctx.fillStyle = rng.next() < 0.5 ? pal.hedge : pal.hedgeHi;
+      ctx.globalAlpha = rng.range(0.55, 0.95);
+      ctx.beginPath(); ctx.arc(jx, jy - r * 0.18, r, 0, 7); ctx.fill();
+      ctx.globalAlpha = 1;
+      if (rng.next() < 0.30) drawPlant(ctx, garden.plant, jx, jy - r * 0.5, cell, pal, rng);
+    }
+  }
+}
+
+// The signature plant that tells one garden from the next at a glance.
+function drawPlant(ctx, plant, x, y, cell, pal, rng) {
+  const s = cell * 0.09;
+  if (plant === 'dewdrop') {
+    ctx.fillStyle = 'rgba(180,225,255,0.9)';
+    ctx.beginPath(); ctx.arc(x, y, s * 0.55, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.beginPath(); ctx.arc(x - s * 0.18, y - s * 0.18, s * 0.2, 0, 7); ctx.fill();
+  } else if (plant === 'clover') {
+    ctx.fillStyle = '#7ed957';
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2 + rng.range(0, 1);
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * s * 0.55, y + Math.sin(a) * s * 0.55, s * 0.55, 0, 7);
+      ctx.fill();
+    }
+  } else if (plant === 'violet' || plant === 'moonflower') {
+    ctx.fillStyle = plant === 'violet' ? '#b388ff' : '#fdf6d8';
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.ellipse(x + Math.cos(a) * s * 0.7, y + Math.sin(a) * s * 0.7, s * 0.62, s * 0.4, a, 0, 7);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffd54f';
+    ctx.beginPath(); ctx.arc(x, y, s * 0.42, 0, 7); ctx.fill();
+  } else if (plant === 'ember') {
+    drawGlow(ctx, x, y, s * 2.6, 'rgba(255,140,60,0.8)');
+    ctx.fillStyle = '#ffb26b';
+    ctx.beginPath(); ctx.arc(x, y, s * 0.5, 0, 7); ctx.fill();
+  }
+}
+
+export function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** A glowing daisy whose pollen the bee must gather; dim once picked. */
+function drawFlower(ctx, x, y, cell, t, picked, accent) {
+  const sway = Math.sin(t * 1.6 + x * 0.05) * cell * 0.03;
+  ctx.strokeStyle = '#3f7d4a';
+  ctx.lineWidth = Math.max(2, cell * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(x, y + cell * 0.34);
+  ctx.quadraticCurveTo(x + sway, y + cell * 0.1, x + sway, y - cell * 0.08);
+  ctx.stroke();
+  const fx = x + sway, fy = y - cell * 0.12;
+  if (picked) {
+    ctx.fillStyle = 'rgba(200,190,160,0.55)';
+    ctx.beginPath(); ctx.arc(fx, fy, cell * 0.09, 0, 7); ctx.fill();
+    return;
+  }
+  drawGlow(ctx, fx, fy, cell * 0.85, 'rgba(255,214,120,0.75)', 0.8 + 0.2 * Math.sin(t * 2.4 + x));
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.sin(t + x) * 0.05;
+    ctx.fillStyle = k % 2 ? '#fff7e0' : accent;
+    ctx.beginPath();
+    ctx.ellipse(fx + Math.cos(a) * cell * 0.17, fy + Math.sin(a) * cell * 0.17,
+      cell * 0.16, cell * 0.085, a, 0, 7);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#ffb300';
+  ctx.beginPath(); ctx.arc(fx, fy, cell * 0.13, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffe082';
+  ctx.beginPath(); ctx.arc(fx - cell * 0.04, fy - cell * 0.04, cell * 0.055, 0, 7); ctx.fill();
+}
+
+/** The hive at the exit: breathing ring, EXIT sign, locked until pollen. */
+function drawHive(ctx, x, y, cell, t, open) {
+  const pulse = 1 + Math.sin(t * 2.6) * 0.07;
+  drawGlow(ctx, x, y, cell * 1.15 * pulse,
+    open ? 'rgba(255,190,60,0.85)' : 'rgba(255,190,60,0.35)');
+  ctx.strokeStyle = open ? 'rgba(255,205,80,0.95)' : 'rgba(255,205,80,0.4)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([7, 6]);
+  ctx.lineDashOffset = -t * 14;
+  ctx.beginPath(); ctx.arc(x, y, cell * 0.52 * pulse, 0, 7); ctx.stroke();
+  ctx.setLineDash([]);
+  // Stacked golden bands, widest in the middle.
+  const bands = [0.30, 0.40, 0.44, 0.38, 0.27];
+  bands.forEach((half, i) => {
+    ctx.fillStyle = i % 2 ? '#e8a020' : '#f6bc3c';
+    roundRect(ctx, x - cell * half, y - cell * 0.34 + i * cell * 0.155,
+      cell * half * 2, cell * 0.17, cell * 0.08);
+    ctx.fill();
+  });
+  ctx.fillStyle = '#5d3a08';
+  ctx.beginPath();
+  ctx.ellipse(x, y + cell * 0.16, cell * 0.11, cell * 0.14, 0, 0, 7);
+  ctx.fill();
+  // EXIT sign on a little plank above the hive.
+  ctx.fillStyle = '#3a2a12';
+  roundRect(ctx, x - cell * 0.42, y - cell * 0.78, cell * 0.84, cell * 0.34, 6); ctx.fill();
+  ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 1.6; ctx.stroke();
+  ctx.fillStyle = '#ffe9a3';
+  ctx.font = `bold ${Math.max(11, cell * 0.26)}px Georgia, serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('EXIT', x, y - cell * 0.60);
+}
+
+/** A violet jump ring: press Space on it to hop to its partner. */
+function drawRing(ctx, x, y, cell, t) {
+  drawGlow(ctx, x, y, cell * 0.8, 'rgba(170,110,255,0.7)');
+  ctx.strokeStyle = '#c39bff';
+  ctx.lineWidth = Math.max(3, cell * 0.07);
+  ctx.setLineDash([cell * 0.22, cell * 0.13]);
+  ctx.lineDashOffset = t * 26;
+  ctx.beginPath();
+  ctx.ellipse(x, y, cell * 0.34, cell * 0.24, 0, 0, 7);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#e6d4ff';
+  ctx.font = `bold ${Math.max(10, cell * 0.22)}px Georgia, serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('SPACE', x, y + cell * 0.42);
+}
+
+/** Starlight nectar: optional, sparkling, worth a combo. */
+function drawNectar(ctx, x, y, cell, t) {
+  const bob = Math.sin(t * 2.2 + x * 0.11) * cell * 0.05;
+  drawGlow(ctx, x, y + bob, cell * 0.55, 'rgba(140,220,255,0.8)');
+  ctx.fillStyle = '#dff4ff';
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.rotate(t * 0.9 + x);
+  const r = cell * 0.17;
+  ctx.beginPath();
+  for (let k = 0; k < 8; k++) {
+    const rad = k % 2 ? r * 0.38 : r;
+    const a = (k / 8) * Math.PI * 2;
+    ctx[k ? 'lineTo' : 'moveTo'](Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+/** The bee herself, big enough to read at thumbnail size. */
+export function drawBee(ctx, x, y, cell, t, facing, pollen, ghost = false) {
+  const bob = Math.sin(t * 5.2) * cell * 0.045;
+  const s = cell * 0.62;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.scale(facing, 1);
+  if (ghost) ctx.globalAlpha = 0.55;
+  drawGlow(ctx, 0, 0, s * 1.5, ghost ? 'rgba(140,220,255,0.8)' : 'rgba(255,210,90,0.75)');
+  // Wings, flapping fast enough to blur.
+  const flap = Math.sin(t * 42) * 0.55;
+  ctx.fillStyle = ghost ? 'rgba(200,240,255,0.75)' : 'rgba(235,248,255,0.8)';
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(-s * 0.05, -s * 0.34);
+    ctx.rotate(side * (0.65 + flap * 0.4));
+    ctx.beginPath();
+    ctx.ellipse(side * s * 0.34, 0, s * 0.42, s * 0.17, 0, 0, 7);
+    ctx.fill();
+    ctx.restore();
+  }
+  // Striped body.
+  const body = ctx.createLinearGradient(0, -s * 0.42, 0, s * 0.42);
+  body.addColorStop(0, ghost ? '#bfe9ff' : '#ffe082');
+  body.addColorStop(0.55, ghost ? '#7fc7e8' : '#ffca28');
+  body.addColorStop(1, ghost ? '#4d93b8' : '#f39c12');
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, s * 0.58, s * 0.42, 0, 0, 7);
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = ghost ? 'rgba(20,60,90,0.75)' : '#3a2a12';
+  for (const bx of [-0.34, -0.05, 0.24]) {
+    ctx.beginPath();
+    ctx.ellipse(s * bx, 0, s * 0.10, s * 0.46, 0.12, 0, 7);
+    ctx.fill();
+  }
+  ctx.restore();
+  // Head, eye, smile, antennae.
+  ctx.fillStyle = ghost ? '#dff4ff' : '#fff3c4';
+  ctx.beginPath(); ctx.arc(s * 0.52, -s * 0.06, s * 0.30, 0, 7); ctx.fill();
+  ctx.fillStyle = '#2b1d08';
+  ctx.beginPath(); ctx.arc(s * 0.62, -s * 0.13, s * 0.075, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(s * 0.645, -s * 0.16, s * 0.028, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#2b1d08';
+  ctx.lineWidth = Math.max(1.6, s * 0.035);
+  ctx.beginPath(); ctx.arc(s * 0.58, s * 0.02, s * 0.11, 0.25, 1.5); ctx.stroke();
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(s * 0.48, -s * 0.30);
+    ctx.quadraticCurveTo(s * (0.55 + side * 0.12), -s * 0.58, s * (0.68 + side * 0.18), -s * 0.62);
+    ctx.stroke();
+    ctx.fillStyle = '#ffb300';
+    ctx.beginPath(); ctx.arc(s * (0.68 + side * 0.18), -s * 0.62, s * 0.055, 0, 7); ctx.fill();
+  }
+  // Pollen basket: one golden dot per flower gathered.
+  for (let i = 0; i < pollen; i++) {
+    ctx.fillStyle = '#ffecb3';
+    ctx.beginPath();
+    ctx.arc(-s * 0.18 + i * s * 0.16, s * 0.40, s * 0.07, 0, 7);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Soft mist: fog everywhere except a breathing clearing around the bee. */
+function drawMist(ctx, run, geo, beeXY, t) {
+  const fog = document.createElement('canvas');
+  fog.width = geo.w; fog.height = geo.h;
+  const f = fog.getContext('2d');
+  f.fillStyle = 'rgba(168,186,220,0.88)';
+  f.fillRect(0, 0, geo.w, geo.h);
+  f.globalCompositeOperation = 'destination-out';
+  // Explored cells keep a faint memory through the mist.
+  for (const cell of run.visited) {
+    const c = cellCenter(geo, run.maze, cell);
+    const g = f.createRadialGradient(c.x - geo.ox, c.y - geo.oy, 2,
+      c.x - geo.ox, c.y - geo.oy, geo.cell * 0.95);
+    g.addColorStop(0, 'rgba(0,0,0,0.55)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    f.fillStyle = g;
+    f.fillRect(c.x - geo.ox - geo.cell, c.y - geo.oy - geo.cell, geo.cell * 2, geo.cell * 2);
+  }
+  const radius = geo.cell * run.mode.fog * (1 + Math.sin(t * 0.8) * 0.04);
+  const g = f.createRadialGradient(beeXY.x - geo.ox, beeXY.y - geo.oy, geo.cell * 0.4,
+    beeXY.x - geo.ox, beeXY.y - geo.oy, radius);
+  g.addColorStop(0, 'rgba(0,0,0,1)');
+  g.addColorStop(0.65, 'rgba(0,0,0,0.92)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  f.fillStyle = g;
+  f.fillRect(0, 0, geo.w, geo.h);
+  ctx.drawImage(fog, geo.ox, geo.oy);
+  // Drifting wisps over the clearing edge.
+  for (let i = 0; i < 7; i++) {
+    const wx = geo.ox + ((i * 173 + t * 14) % geo.w);
+    const wy = geo.oy + ((i * 211) % geo.h);
+    drawGlow(ctx, wx, wy, geo.cell * 1.7, 'rgba(190,205,235,0.30)');
+  }
+}
+
+/** One full frame of the garden (the panel is hud.js's job). */
+export function drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles) {
+  const { maze, garden } = run;
+  ctx.drawImage(staticLayer, 0, 0);
+
+  // The golden thread of the route so far.
+  if (run.route.length > 1) {
+    ctx.strokeStyle = 'rgba(255,196,64,0.85)';
+    ctx.lineWidth = Math.max(3, geo.cell * 0.09);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    run.route.forEach((cell, i) => {
+      const c = cellCenter(geo, maze, cell);
+      if (i === 0) ctx.moveTo(c.x, c.y); else ctx.lineTo(c.x, c.y);
+    });
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,230,150,0.9)';
+    for (const cell of run.route) {
+      const c = cellCenter(geo, maze, cell);
+      ctx.beginPath(); ctx.arc(c.x, c.y, Math.max(2, geo.cell * 0.05), 0, 7); ctx.fill();
+    }
+  }
+
+  // Hint: the next steps of the optimal route, as fading violet footprints.
+  run.hint.forEach((cell, i) => {
+    const c = cellCenter(geo, maze, cell);
+    const fade = 1 - i / Math.max(1, run.hint.length);
+    drawGlow(ctx, c.x, c.y, geo.cell * 0.6, 'rgba(190,140,255,0.85)', fade);
+    ctx.fillStyle = `rgba(230,210,255,${0.45 + fade * 0.55})`;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, geo.cell * (0.10 + 0.05 * Math.sin(t * 4 - i)), 0, 7);
+    ctx.fill();
+  });
+
+  for (const cell of maze.nectar) {
+    if (run.nectarTaken.has(cell)) continue;
+    const c = cellCenter(geo, maze, cell);
+    drawNectar(ctx, c.x, c.y, geo.cell, t);
+  }
+  maze.flowers.forEach((cell, i) => {
+    const c = cellCenter(geo, maze, cell);
+    drawFlower(ctx, c.x, c.y, geo.cell, t, Boolean(run.pollenMask & (1 << i)), garden.palette.accent);
+  });
+  for (const cell of maze.rings) {
+    const c = cellCenter(geo, maze, cell);
+    drawRing(ctx, c.x, c.y, geo.cell, t);
+  }
+  const exitC = cellCenter(geo, maze, maze.exit);
+  drawHive(ctx, exitC.x, exitC.y, geo.cell, t, pollenDone(run));
+
+  if (run.mode.ghost && run.startedAt !== null) {
+    const g = ghostPosition(run);
+    drawBee(ctx, geo.ox + (g.x + 0.5) * geo.cell, geo.oy + (g.y + 0.5) * geo.cell,
+      geo.cell, t, 1, 0, true);
+  }
+  drawBee(ctx, beePixel.x, beePixel.y, geo.cell, t, run.facing, pollenCount(run));
+
+  if (run.mode.fog) drawMist(ctx, run, geo, beePixel, t);
+
+  // Fireflies and event particles float above everything in the garden.
+  for (let i = 0; i < 26; i++) {
+    const fx = geo.ox + ((i * 137.5 + Math.sin(t * 0.4 + i) * 30 + geo.w) % geo.w);
+    const fy = geo.oy + ((i * 89.3 + Math.cos(t * 0.33 + i * 1.7) * 24 + geo.h) % geo.h);
+    drawGlow(ctx, fx, fy, 9, 'rgba(255,240,160,0.8)', 0.35 + 0.3 * Math.sin(t * 1.8 + i * 2.1));
+  }
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.colour;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}

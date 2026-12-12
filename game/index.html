@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Honeywake — a moonlit maze</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #05071c;
+    display: flex; align-items: center; justify-content: center;
+    font-family: Georgia, 'Times New Roman', serif;
+  }
+  canvas {
+    width: min(100vw, 160vh);
+    height: auto;
+    aspect-ratio: 1280 / 800;
+    display: block;
+    border-radius: 12px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+    touch-action: none;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="800"
+  aria-label="Honeywake: guide the bee through the hedge maze, gather every glowing daisy, then fly home to the hive marked EXIT."></canvas>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
