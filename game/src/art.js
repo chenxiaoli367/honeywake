@@ -216,17 +216,17 @@ function drawFlower(ctx, x, y, cell, t, picked, accent) {
     ctx.beginPath(); ctx.arc(fx, fy, cell * 0.09, 0, 7); ctx.fill();
     return;
   }
-  drawGlow(ctx, fx, fy, cell * 0.85, 'rgba(255,214,120,0.75)', 0.8 + 0.2 * Math.sin(t * 2.4 + x));
+  drawGlow(ctx, fx, fy, cell * 1.05, 'rgba(255,214,120,0.85)', 0.85 + 0.15 * Math.sin(t * 2.4 + x));
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2 + Math.sin(t + x) * 0.05;
     ctx.fillStyle = k % 2 ? '#fff7e0' : accent;
     ctx.beginPath();
-    ctx.ellipse(fx + Math.cos(a) * cell * 0.17, fy + Math.sin(a) * cell * 0.17,
-      cell * 0.16, cell * 0.085, a, 0, 7);
+    ctx.ellipse(fx + Math.cos(a) * cell * 0.22, fy + Math.sin(a) * cell * 0.22,
+      cell * 0.21, cell * 0.11, a, 0, 7);
     ctx.fill();
   }
   ctx.fillStyle = '#ffb300';
-  ctx.beginPath(); ctx.arc(fx, fy, cell * 0.13, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(fx, fy, cell * 0.16, 0, 7); ctx.fill();
   ctx.fillStyle = '#ffe082';
   ctx.beginPath(); ctx.arc(fx - cell * 0.04, fy - cell * 0.04, cell * 0.055, 0, 7); ctx.fill();
 }
@@ -234,34 +234,37 @@ function drawFlower(ctx, x, y, cell, t, picked, accent) {
 /** The hive at the exit: breathing ring, EXIT sign, locked until pollen. */
 function drawHive(ctx, x, y, cell, t, open) {
   const pulse = 1 + Math.sin(t * 2.6) * 0.07;
-  drawGlow(ctx, x, y, cell * 1.15 * pulse,
-    open ? 'rgba(255,190,60,0.85)' : 'rgba(255,190,60,0.35)');
-  ctx.strokeStyle = open ? 'rgba(255,205,80,0.95)' : 'rgba(255,205,80,0.4)';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([7, 6]);
+  drawGlow(ctx, x, y, cell * 1.45 * pulse,
+    open ? 'rgba(255,190,60,0.95)' : 'rgba(255,190,60,0.55)');
+  ctx.strokeStyle = open ? 'rgba(255,215,90,1)' : 'rgba(255,205,80,0.65)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([8, 6]);
   ctx.lineDashOffset = -t * 14;
-  ctx.beginPath(); ctx.arc(x, y, cell * 0.52 * pulse, 0, 7); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, cell * 0.60 * pulse, 0, 7); ctx.stroke();
   ctx.setLineDash([]);
-  // Stacked golden bands, widest in the middle.
-  const bands = [0.30, 0.40, 0.44, 0.38, 0.27];
+  // Stacked golden bands, widest in the middle, dark outline to read small.
+  const bands = [0.36, 0.48, 0.53, 0.46, 0.33];
   bands.forEach((half, i) => {
     ctx.fillStyle = i % 2 ? '#e8a020' : '#f6bc3c';
-    roundRect(ctx, x - cell * half, y - cell * 0.34 + i * cell * 0.155,
-      cell * half * 2, cell * 0.17, cell * 0.08);
+    roundRect(ctx, x - cell * half, y - cell * 0.40 + i * cell * 0.185,
+      cell * half * 2, cell * 0.20, cell * 0.09);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(93,58,8,0.8)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
   });
   ctx.fillStyle = '#5d3a08';
   ctx.beginPath();
-  ctx.ellipse(x, y + cell * 0.16, cell * 0.11, cell * 0.14, 0, 0, 7);
+  ctx.ellipse(x, y + cell * 0.20, cell * 0.13, cell * 0.17, 0, 0, 7);
   ctx.fill();
   // EXIT sign on a little plank above the hive.
   ctx.fillStyle = '#3a2a12';
-  roundRect(ctx, x - cell * 0.42, y - cell * 0.78, cell * 0.84, cell * 0.34, 6); ctx.fill();
-  ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 1.6; ctx.stroke();
+  roundRect(ctx, x - cell * 0.52, y - cell * 0.92, cell * 1.04, cell * 0.42, 7); ctx.fill();
+  ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 2.2; ctx.stroke();
   ctx.fillStyle = '#ffe9a3';
-  ctx.font = `bold ${Math.max(11, cell * 0.26)}px Georgia, serif`;
+  ctx.font = `bold ${Math.max(13, cell * 0.33)}px Georgia, serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('EXIT', x, y - cell * 0.60);
+  ctx.fillText('EXIT', x, y - cell * 0.70);
 }
 
 /** A violet jump ring: press Space on it to hop to its partner. */
@@ -330,6 +333,9 @@ export function drawBee(ctx, x, y, cell, t, facing, pollen, ghost = false) {
   ctx.beginPath();
   ctx.ellipse(0, 0, s * 0.58, s * 0.42, 0, 0, 7);
   ctx.fill();
+  ctx.strokeStyle = ghost ? 'rgba(190,235,255,0.95)' : 'rgba(58,42,18,0.85)';
+  ctx.lineWidth = Math.max(2, s * 0.045);
+  ctx.stroke();
   ctx.save();
   ctx.clip();
   ctx.fillStyle = ghost ? 'rgba(20,60,90,0.75)' : '#3a2a12';
@@ -372,7 +378,7 @@ function drawMist(ctx, run, geo, beeXY, t) {
   const fog = document.createElement('canvas');
   fog.width = geo.w; fog.height = geo.h;
   const f = fog.getContext('2d');
-  f.fillStyle = 'rgba(150,170,210,0.74)';
+  f.fillStyle = 'rgba(72,92,140,0.58)';
   f.fillRect(0, 0, geo.w, geo.h);
   f.globalCompositeOperation = 'destination-out';
   // Explored cells keep a faint memory through the mist.
@@ -380,7 +386,7 @@ function drawMist(ctx, run, geo, beeXY, t) {
     const c = cellCenter(geo, run.maze, cell);
     const g = f.createRadialGradient(c.x - geo.ox, c.y - geo.oy, 2,
       c.x - geo.ox, c.y - geo.oy, geo.cell * 0.95);
-    g.addColorStop(0, 'rgba(0,0,0,0.55)');
+    g.addColorStop(0, 'rgba(0,0,0,0.8)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     f.fillStyle = g;
     f.fillRect(c.x - geo.ox - geo.cell, c.y - geo.oy - geo.cell, geo.cell * 2, geo.cell * 2);
@@ -416,7 +422,11 @@ export function drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles) {
     ctx.beginPath();
     run.route.forEach((cell, i) => {
       const c = cellCenter(geo, maze, cell);
-      if (i === 0) ctx.moveTo(c.x, c.y); else ctx.lineTo(c.x, c.y);
+      // A ring hop teleports: break the thread instead of streaking across.
+      const prev = i > 0 ? cellXY(maze, run.route[i - 1]) : null;
+      const here = cellXY(maze, cell);
+      const hop = prev && Math.abs(prev.x - here.x) + Math.abs(prev.y - here.y) > 1;
+      if (i === 0 || hop) ctx.moveTo(c.x, c.y); else ctx.lineTo(c.x, c.y);
     });
     ctx.stroke();
     ctx.fillStyle = 'rgba(255,230,150,0.9)';
@@ -454,13 +464,43 @@ export function drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles) {
   drawHive(ctx, exitC.x, exitC.y, geo.cell, t, pollenDone(run));
 
   if (run.mode.ghost && run.startedAt !== null) {
+    // The ghost's trail along the perfect route, then the ghost herself,
+    // drawn larger than life so the race reads at a glance.
+    const upto = Math.floor(run.ghostAt);
+    for (let i = Math.max(0, upto - 26); i <= upto; i++) {
+      const c = cellCenter(geo, maze, run.optimalPath[i]);
+      const fade = 1 - (upto - i) / 27;
+      ctx.fillStyle = `rgba(150,225,255,${0.15 + fade * 0.6})`;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, Math.max(2.5, geo.cell * 0.09 * fade), 0, 7);
+      ctx.fill();
+    }
     const g = ghostPosition(run);
-    drawBee(ctx, geo.ox + (g.x + 0.5) * geo.cell, geo.oy + (g.y + 0.5) * geo.cell,
-      geo.cell, t, 1, 0, true);
+    const gx = geo.ox + (g.x + 0.5) * geo.cell, gy = geo.oy + (g.y + 0.5) * geo.cell;
+    drawBee(ctx, gx, gy, geo.cell * 1.3, t, 1, 0, true);
+    ctx.fillStyle = '#dff4ff';
+    ctx.font = `bold ${Math.max(12, geo.cell * 0.3)}px Verdana, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('GHOST', gx, gy - geo.cell * 0.72);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   }
   drawBee(ctx, beePixel.x, beePixel.y, geo.cell, t, run.facing, pollenCount(run));
 
-  if (run.mode.fog) drawMist(ctx, run, geo, beePixel, t);
+  if (run.mode.fog) {
+    drawMist(ctx, run, geo, beePixel, t);
+    // Hive light and daisy glow pierce the mist: the way home stays findable.
+    drawGlow(ctx, exitC.x, exitC.y, geo.cell * 1.3, 'rgba(255,195,70,0.9)');
+    ctx.fillStyle = '#ffe9a3';
+    ctx.font = `bold ${Math.max(13, geo.cell * 0.33)}px Georgia, serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('EXIT', exitC.x, exitC.y - geo.cell * 0.70);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    maze.flowers.forEach((cell, i) => {
+      if (run.pollenMask & (1 << i)) return;
+      const c = cellCenter(geo, maze, cell);
+      drawGlow(ctx, c.x, c.y, geo.cell * 0.8, 'rgba(255,214,120,0.85)');
+    });
+  }
 
   // Fireflies and event particles float above everything in the garden.
   for (let i = 0; i < 26; i++) {

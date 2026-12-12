@@ -21,7 +21,9 @@ function paceText(run) {
     const projected = run.steps + remaining;
     const eff = projected > 0 ? run.optimalSteps / projected : 1;
     const grade = RULES.ratingBands.find((b) => eff >= b.at).grade;
-    paceCache = { key, text: 'pace: ' + grade + ' (' + Math.round(eff * 100) + '% honey)' };
+    paceCache = { key, text: eff >= 0.55
+      ? 'pace: ' + grade + ' (' + Math.round(eff * 100) + '% honey)'
+      : 'exploring every corridor' };
   }
   return paceCache.text;
 }
@@ -48,7 +50,7 @@ function bigNumber(ctx, text, x, y, colour = '#fff6da') {
 /** The flight map: explored corridors light up, the rest stays night. */
 function drawFlightMap(ctx, run, x, y, w) {
   const { maze } = run;
-  const cell = Math.min(w / maze.cols, 146 / maze.rows);
+  const cell = Math.min(w / maze.cols, 162 / maze.rows);
   const mw = cell * maze.cols, mh = cell * maze.rows;
   const ox = x + (w - mw) / 2;
   ctx.fillStyle = 'rgba(6,12,28,0.9)';
@@ -155,16 +157,16 @@ export function drawPanel(ctx, run, t, ui) {
   ctx.fillText(pollenDone(run) ? 'The hive is open — fly home!' : 'Gather every daisy, then the hive', colA, objectiveY);
   ctx.fillStyle = 'rgba(220,232,255,0.85)';
   ctx.font = '15px Verdana, sans-serif';
-  ctx.fillText('Nectar ×' + run.nectarTaken.size + '   ·   ' + paceText(run), colA, objectiveY + 28);
+  ctx.fillText('Nectar ×' + run.nectarTaken.size + '   ·   ' + paceText(run), colA, objectiveY + 26);
   if (run.mode.ghost) {
     const ghostShare = run.ghostAt / Math.max(1, run.optimalPath.length - 1);
-    ctx.fillStyle = 'rgba(160,220,255,0.25)';
-    roundRect(ctx, colA, objectiveY + 44, w - 32, 12, 6); ctx.fill();
-    ctx.fillStyle = '#8fd8ff';
-    roundRect(ctx, colA, objectiveY + 44, (w - 32) * ghostShare, 12, 6); ctx.fill();
     ctx.fillStyle = '#bfe9ff';
-    ctx.font = '13px Verdana, sans-serif';
-    ctx.fillText('GHOST BEE ' + Math.round(ghostShare * 100) + '% home', colA, objectiveY + 74);
+    ctx.font = 'bold 13px Verdana, sans-serif';
+    ctx.fillText('GHOST BEE ' + Math.round(ghostShare * 100) + '% home', colA, objectiveY + 46);
+    ctx.fillStyle = 'rgba(160,220,255,0.25)';
+    roundRect(ctx, colA, objectiveY + 54, w - 32, 12, 6); ctx.fill();
+    ctx.fillStyle = '#8fd8ff';
+    roundRect(ctx, colA, objectiveY + 54, (w - 32) * ghostShare, 12, 6); ctx.fill();
   }
 
   const buttons = [];

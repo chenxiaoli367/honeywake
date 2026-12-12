@@ -254,22 +254,51 @@ function stageShot(name) {
     run.events.length = 0;
     beePixel = cellCenter(geo, run.maze, run.bee);
   };
+  // Explore like a curious player: nearest unvisited corridor first, until
+  // the flight map is richly filled. A real reachable state, just staged.
+  const exploreTo = (share, seconds) => {
+    let now = frozenNow - seconds * 1000;
+    const total = run.maze.cols * run.maze.rows;
+    for (let guard = 0; guard < 900 && run.visited.size / total < share; guard++) {
+      const { dist, parent } = bfs(run.maze, run.bee);
+      let target = -1, best = Infinity;
+      for (let i = 0; i < total; i++) {
+        if (i === run.maze.exit || run.visited.has(i) || dist[i] < 0) continue;
+        if (dist[i] < best) { best = dist[i]; target = i; }
+      }
+      if (target === -1) break;
+      const path = pathFrom(parent, run.bee, target);
+      for (let i = 1; i < path.length; i++) {
+        const a = cellXY(run.maze, path[i - 1]);
+        const b = cellXY(run.maze, path[i]);
+        if (isRingHop(path[i - 1], path[i])) jump(run, now);
+        else step(run, b.x > a.x ? 'right' : b.x < a.x ? 'left' : b.y > a.y ? 'down' : 'up', now);
+        now += 350;
+        if (run.phase !== PHASE.PLAY) break;
+      }
+      if (run.phase !== PHASE.PLAY) break;
+    }
+    run.events.length = 0;
+    beePixel = cellCenter(geo, run.maze, run.bee);
+  };
+  // Four shots, four gardens: ember cover, dewdrop mist, violet sprint,
+  // clover win — the five-garden journey is visible, not just claimed.
   if (name === 'cover') {
-    startRun('journey', 2, 'honey-2026');
-    walkShare(0.52, 47);
+    startRun('journey', 3, 'honey-2026');
+    exploreTo(0.44, 96);
     useHint(run, frozenNow);
     run.events.length = 0;
   } else if (name === 'mist') {
-    startRun('mist', 2, 'honey-2026');
-    walkShare(0.44, 58);
+    startRun('mist', 0, 'honey-2026');
+    walkShare(0.72, 49);
   } else if (name === 'sprint') {
-    startRun('sprint', 2, 'honey-2026');
-    walkShare(0.46, 21);
-    run.ghostAt = (run.optimalPath.length - 1) * 0.54;
+    startRun('sprint', 2, 'honey-42');
+    walkShare(0.42, 19);
+    run.ghostAt = (run.optimalPath.length - 1) * 0.56;
   } else if (name === 'win') {
-    startRun('journey', 2, 'honey-2026');
-    walkShare(1, 74);
-    run.finishedMs = 74_000;
+    startRun('journey', 1, 'honey-2026');
+    walkShare(1, 63);
+    run.finishedMs = 63_000;
   }
   screen = 'play';
 }

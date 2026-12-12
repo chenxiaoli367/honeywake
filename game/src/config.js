@@ -49,7 +49,7 @@ export const MODES = [
   { id: 'sprint', name: 'Sprint', blurb: 'Race the ghost bee home',
     garden: 2, fog: 0, ghost: true, daily: false, sequential: false },
   { id: 'mist', name: 'Mist', blurb: 'The garden hides beyond your glow',
-    garden: 2, fog: 3.4, ghost: false, daily: false, sequential: false },
+    garden: 2, fog: 4.1, ghost: false, daily: false, sequential: false },
   { id: 'daily', name: 'Daily', blurb: 'One shared maze, fresh each UTC day',
     garden: 3, fog: 0, ghost: false, daily: true, sequential: false },
 ];
