@@ -27,7 +27,7 @@ export function isoGeometry(maze) {
   const th = tw / Math.sqrt(3);
   const zu = tw / Math.sqrt(6); // one world unit of height, in pixels
   return {
-    tw, th, zu, wallH: 0.82 * zu, cell: tw,
+    tw, th, zu, wallH: 1.05 * zu, cell: tw,
     ox: LAYOUT.mazeX + LAYOUT.mazeW / 2 - (maze.cols - maze.rows) * tw / 4 - 30,
     oy: LAYOUT.mazeY + LAYOUT.mazeH / 2 - sum * th / 4 + 26,
   };
@@ -69,7 +69,7 @@ function texPattern(ctx, name) {
   if (!SPRITES[name]) return null;
   if (!patterns[name]) {
     patterns[name] = ctx.createPattern(SPRITES[name], 'repeat');
-    patterns[name].setTransform(new DOMMatrix().scale(0.22));
+    patterns[name].setTransform(new DOMMatrix().scale(0.55));
   }
   return patterns[name];
 }
@@ -105,7 +105,7 @@ const lift = (p, h) => ({ x: p.x, y: p.y - h });
  * mid, south-west face darkest.
  */
 function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
-  const t = 0.17; // wall thickness in grid units
+  const t = 0.30; // wall thickness in grid units
   const a2 = { gx: a.gx + nx * t, gy: a.gy + ny * t };
   const b2 = { gx: b.gx + nx * t, gy: b.gy + ny * t };
   const A = proj(g, a.gx, a.gy), B = proj(g, b.gx, b.gy);
@@ -113,9 +113,9 @@ function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
   const h = g.wallH;
   // Side faces first, then the lit top (Astra 3D pass: AO at bases,
   // seeded leaf microtexture, rim light, atmospheric depth fog).
-  polyTex(ctx, [A, B, lift(B, h), lift(A, h)], 'tex-hedge', 'rgba(10,40,18,0.55)');
-  polyTex(ctx, [B, B2, lift(B2, h), lift(B, h)], 'tex-hedge', 'rgba(16,60,26,0.42)');
-  polyTex(ctx, [A2, A, lift(A, h), lift(A2, h)], 'tex-hedge', 'rgba(16,60,26,0.42)');
+  polyTex(ctx, [A, B, lift(B, h), lift(A, h)], 'tex-hedge', 'rgba(8,34,16,0.38)');
+  polyTex(ctx, [B, B2, lift(B2, h), lift(B, h)], 'tex-hedge', 'rgba(14,52,22,0.24)');
+  polyTex(ctx, [A2, A, lift(A, h), lift(A2, h)], 'tex-hedge', 'rgba(14,52,22,0.24)');
   const ao = ctx.createLinearGradient(0, A.y - h, 0, Math.max(A.y, B.y));
   ao.addColorStop(0.55, 'rgba(12,26,10,0)');
   ao.addColorStop(1, 'rgba(12,26,10,0.42)');
@@ -125,7 +125,7 @@ function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
   ctx.lineTo(lift(B, h).x, lift(B, h).y); ctx.lineTo(lift(A, h).x, lift(A, h).y);
   ctx.closePath(); ctx.fill();
   const top = [lift(A, h), lift(B, h), lift(B2, h), lift(A2, h)];
-  polyTex(ctx, top, 'tex-hedge', 'rgba(255,230,150,0.16)');
+  polyTex(ctx, top, 'tex-hedge', 'rgba(255,236,170,0.10)');
   // Seeded leaf clusters clipped to the top face.
   ctx.save();
   ctx.beginPath();
