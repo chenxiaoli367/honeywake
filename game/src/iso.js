@@ -316,6 +316,47 @@ export function drawIso(ctx, run, t, beeCell) {
   ctx.fillStyle = garden.dawn ? '#fff3c4' : '#f7ead0';
   ctx.beginPath(); ctx.arc(110, 92, garden.dawn ? 40 : 30, 0, 7); ctx.fill();
 
+  // Classical marble terrace: expanded deck, balustrade, corner urns.
+  const deck = [proj(g, -1.15, -1.15), proj(g, maze.cols + 1.15, -1.15),
+    proj(g, maze.cols + 1.15, maze.rows + 1.15), proj(g, -1.15, maze.rows + 1.15)];
+  polyTex(ctx, deck, 'tex-marble', garden.dawn
+    ? 'rgba(255,224,180,0.34)' : 'rgba(140,160,210,0.30)');
+  ctx.strokeStyle = garden.dawn ? 'rgba(255,240,205,0.9)' : 'rgba(190,205,240,0.8)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  deck.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
+  ctx.closePath(); ctx.stroke();
+  // Balustrade pillars along the two front deck edges.
+  for (const [p0, p1] of [[deck[3], deck[2]], [deck[2], deck[1]]]) {
+    const n = 16;
+    for (let i = 0; i <= n; i++) {
+      const f = i / n;
+      const px = p0.x + (p1.x - p0.x) * f;
+      const py = p0.y + (p1.y - p0.y) * f;
+      const ph = g.tw * 0.34;
+      ctx.fillStyle = garden.dawn ? '#e8dcc4' : '#8b98b8';
+      ctx.fillRect(px - 2.2, py - ph, 4.4, ph);
+      ctx.fillStyle = garden.dawn ? '#c9a45c' : '#a8b6d8';
+      ctx.beginPath(); ctx.arc(px, py - ph - 2.4, 3.1, 0, 7); ctx.fill();
+    }
+  }
+  // Golden urns at deck corners.
+  for (const c of deck) {
+    const uw = g.tw * 0.34;
+    ctx.fillStyle = '#d9a84e';
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y - uw * 0.55, uw * 0.5, uw * 0.34, 0, 0, 7);
+    ctx.fill();
+    ctx.fillRect(c.x - uw * 0.14, c.y - uw * 0.3, uw * 0.28, uw * 0.3);
+    drawGlow(ctx, c.x, c.y - uw * 0.8, uw * 1.15, 'rgba(255,205,110,0.55)');
+  }
+  // Warm golden-hour wash unifying maze, terrace and backdrop.
+  const wash = ctx.createLinearGradient(0, 0, 976, 800);
+  wash.addColorStop(0, garden.dawn ? 'rgba(255,190,110,0.13)' : 'rgba(120,150,230,0.08)');
+  wash.addColorStop(1, 'rgba(90,70,160,0.10)');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, 976, 800);
+
   const drawables = [];
   const add = (depth, fn) => drawables.push({ depth, fn });
 
@@ -326,7 +367,7 @@ export function drawIso(ctx, run, t, beeCell) {
       add(x + y, () => {
         const tile = [proj(g, x, y), proj(g, x + 1, y),
           proj(g, x + 1, y + 1), proj(g, x, y + 1)];
-        polyTex(ctx, tile, 'tex-marble', (x + y) % 2 ? 'rgba(120,170,90,0.42)' : 'rgba(90,140,70,0.42)');
+        polyTex(ctx, tile, 'tex-marble', (x + y) % 2 ? 'rgba(150,175,105,0.34)' : 'rgba(118,152,88,0.34)');
         if (run.visited.has(cell)) poly(ctx, tile, 'rgba(255,214,120,0.16)');
       });
     }
