@@ -9,31 +9,31 @@
 // glance: dewdrops, clover, violets, embers, then the midnight vale.
 export const GARDENS = [
   {
-    id: 'dewdrop', name: 'Dewdrop Lane', cols: 13, rows: 9, flowers: 2, nectar: 3,
+    id: 'dewdrop', name: 'Dewdrop Lane', blurb: 'a gentle first flight', cols: 13, rows: 9, flowers: 2, nectar: 3,
     plant: 'dewdrop', braid: 0.10,
     palette: { sky: '#0b1e3a', deep: '#071426', floorA: '#17351f', floorB: '#14301c',
       hedge: '#1f5c33', hedgeHi: '#3f9e57', hedgeLo: '#123d20', accent: '#9fd8ff' },
   },
   {
-    id: 'clover', name: 'Clover Bend', cols: 16, rows: 11, flowers: 3, nectar: 4,
+    id: 'clover', name: 'Clover Bend', blurb: 'clover and quiet corners', cols: 16, rows: 11, flowers: 3, nectar: 4,
     plant: 'clover', braid: 0.12,
     palette: { sky: '#0a2432', deep: '#06161f', floorA: '#1a3a20', floorB: '#16331c',
       hedge: '#256b35', hedgeHi: '#4cb364', hedgeLo: '#14401f', accent: '#b8f0a0' },
   },
   {
-    id: 'violet', name: 'Violet Hollow', cols: 19, rows: 13, flowers: 4, nectar: 5,
+    id: 'violet', name: 'Violet Hollow', blurb: 'violets under a violet sky', cols: 19, rows: 13, flowers: 4, nectar: 5,
     plant: 'violet', braid: 0.13,
     palette: { sky: '#1b1440', deep: '#0e0a28', floorA: '#232040', floorB: '#1e1b38',
       hedge: '#2c4a3a', hedgeHi: '#4f8a63', hedgeLo: '#18301f', accent: '#c9a7ff' },
   },
   {
-    id: 'ember', name: 'Ember Grove', cols: 22, rows: 15, flowers: 5, nectar: 6,
+    id: 'ember', name: 'Ember Grove', blurb: 'warm embers, two wardens', cols: 22, rows: 15, flowers: 5, nectar: 6,
     plant: 'ember', braid: 0.14,
     palette: { sky: '#2a1430', deep: '#180a1e', floorA: '#33231f', floorB: '#2c1e1b',
       hedge: '#3d5a2e', hedgeHi: '#6d9a45', hedgeLo: '#223a17', accent: '#ffb26b' },
   },
   {
-    id: 'midnight', name: 'Midnight Vale', cols: 25, rows: 17, flowers: 5, nectar: 7,
+    id: 'midnight', name: 'Midnight Vale', blurb: 'the widest, darkest garden', cols: 25, rows: 17, flowers: 5, nectar: 7,
     plant: 'moonflower', braid: 0.15,
     palette: { sky: '#0a1030', deep: '#05071c', floorA: '#1b2340', floorB: '#161d36',
       hedge: '#274a44', hedgeHi: '#478a76', hedgeLo: '#122e28', accent: '#ffe9a3' },
@@ -71,6 +71,6 @@ export const RULES = {
 // Canvas layout: the maze fills the left, the flight panel the right.
 export const LAYOUT = {
   width: 1280, height: 800,
-  mazeX: 28, mazeY: 28, mazeW: 884, mazeH: 744,
-  panelX: 940, panelW: 312,
+  mazeX: 24, mazeY: 24, mazeW: 932, mazeH: 752,
+  panelX: 976, panelW: 272,
 };

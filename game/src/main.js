@@ -4,10 +4,10 @@
 
 import { GARDENS, MODES, LAYOUT } from './config.js';
 import { sceneGeometry, renderStaticLayer, drawGarden, cellCenter, pixelToCell } from './art.js';
-import { drawPanel, drawOverlay } from './hud.js';
+import { drawPanel, drawOverlay, drawSelect } from './hud.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
-import { bfs, pathFrom, cellXY, openNeighbours } from './maze.js';
+import { bfs, pathFrom, cellXY, openNeighbours, buildMaze } from './maze.js';
 import { dailySeed, freshSeed } from './rng.js';
 import {
   newRun, step, jump, useHint, togglePause, tick, loadBest, saveBest, PHASE,
@@ -18,7 +18,9 @@ const ctx = canvas.getContext('2d');
 const params = new URLSearchParams(location.search);
 const audio = createAudio();
 
-let screen = 'title'; // title | play (pause/win/lose read from run.phase)
+let screen = 'title'; // title | play | select (pause/win/lose read from run.phase)
+let selGarden = 3, selMode = 0;
+const previews = GARDENS.map((g) => buildMaze(g, 'honey-2026'));
 let run, geo, staticLayer, buttons = [];
 let beePixel = { x: 0, y: 0 };
 let walkQueue = [];   // directions queued by click-to-fly
@@ -65,6 +67,17 @@ function drainEvents(now) {
     }
     if (event.type === 'hive-locked') {
       toast = { text: 'The hive is shut — gather every daisy first!', until: now + 2600 };
+    }
+    if (event.type === 'key') {
+      toast = { text: 'Moon key found — the vine gate is open!', until: now + 3000 };
+      burst(event.cell, '#bfe3ff', 26);
+    }
+    if (event.type === 'gate-locked') {
+      toast = { text: 'The vine gate is shut — find the moon key!', until: now + 2600 };
+    }
+    if (event.type === 'sting') {
+      toast = { text: 'Stung by a warden wasp — knocked back!', until: now + 2400 };
+      burst(event.cell, '#ff8f1f', 24);
     }
     if (event.type === 'hive-open') {
       toast = { text: 'Every daisy gathered — the hive is open!', until: now + 3000 };
@@ -128,7 +141,16 @@ const input = createInput(canvas, {
     else if (run.phase === PHASE.WIN || run.phase === PHASE.LOSE) nextAfterWin();
   },
   hint: () => { const now = performance.now(); useHint(run, now); drainEvents(now); },
-  pause: () => { if (screen === 'play') togglePause(run, performance.now()); },
+  pause: () => {
+    if (screen === 'select') { screen = 'play'; return; }
+    if (screen === 'play') togglePause(run, performance.now());
+  },
+  gardens: () => {
+    selGarden = GARDENS.indexOf(run.garden);
+    selMode = MODES.indexOf(run.mode);
+    screen = screen === 'select' ? 'play' : 'select';
+  },
+  cycleMode: () => { if (screen === 'select') selMode = (selMode + 1) % MODES.length; },
   restart: () => {
     startRun(run.mode.id, GARDENS.indexOf(run.garden),
       run.mode.daily ? dailySeed() : freshSeed());
@@ -136,6 +158,14 @@ const input = createInput(canvas, {
   },
   mute: () => audio.toggleMute(),
   modeKey: (n) => {
+    if (screen === 'select') {
+      if (GARDENS[n - 1]) {
+        selGarden = n - 1;
+        startRun(MODES[selMode].id, selGarden);
+        screen = 'play';
+      }
+      return;
+    }
     const mode = MODES[n - 1];
     if (mode) { startRun(mode.id, mode.garden); screen = 'title'; }
   },
@@ -148,6 +178,11 @@ const input = createInput(canvas, {
       else if (hit.id === 'begin') screen = 'play';
       else if (hit.id === 'next') nextAfterWin();
       else if (hit.id.startsWith('mode:')) startRun(hit.id.slice(5));
+      else if (hit.id.startsWith('garden-')) {
+        selGarden = Number(hit.id.slice(7));
+        startRun(MODES[selMode].id, selGarden);
+        screen = 'play';
+      } else if (hit.id.startsWith('mode-')) selMode = Number(hit.id.slice(5));
       return;
     }
     if (screen === 'title') { screen = 'play'; return; }
@@ -213,6 +248,11 @@ function frame(now) {
       ? 'Enter — next garden: ' + GARDENS[GARDENS.indexOf(run.garden) + 1].name
       : 'Enter — fly a new garden',
   };
+  if (screen === 'select') {
+    buttons = drawSelect(ctx, GARDENS, previews, selGarden, selMode, t);
+    if (!shot) requestAnimationFrame(frame);
+    return;
+  }
   buttons = drawPanel(ctx, run, t, ui);
   const overlay = screen === 'title' ? 'title'
     : run.phase === PHASE.PAUSE ? 'pause'
@@ -259,15 +299,17 @@ function stageShot(name) {
   const exploreTo = (share, seconds) => {
     let now = frozenNow - seconds * 1000;
     const total = run.maze.cols * run.maze.rows;
+    const skipped = new Set();
     for (let guard = 0; guard < 900 && run.visited.size / total < share; guard++) {
-      const { dist, parent } = bfs(run.maze, run.bee);
+      const { dist, parent } = bfs(run.maze, run.bee, run.maze.exit, run.hasKey ? -1 : run.maze.gate);
       let target = -1, best = Infinity;
       for (let i = 0; i < total; i++) {
-        if (i === run.maze.exit || run.visited.has(i) || dist[i] < 0) continue;
+        if (i === run.maze.exit || i === run.maze.key || run.visited.has(i) || skipped.has(i) || dist[i] < 0) continue;
         if (dist[i] < best) { best = dist[i]; target = i; }
       }
       if (target === -1) break;
       const path = pathFrom(parent, run.bee, target);
+      if (!path || path.includes(run.maze.key)) { skipped.add(target); continue; }
       for (let i = 1; i < path.length; i++) {
         const a = cellXY(run.maze, path[i - 1]);
         const b = cellXY(run.maze, path[i]);
@@ -281,22 +323,40 @@ function stageShot(name) {
     run.events.length = 0;
     beePixel = cellCenter(geo, run.maze, run.bee);
   };
-  // Four shots, four gardens: ember cover, dewdrop mist, violet sprint,
-  // clover win — the five-garden journey is visible, not just claimed.
+  // Four shots: ember cover (key, gate, wardens, hive in one frame),
+  // dewdrop mist, violet sprint (ghost and warden together), and the
+  // garden/mode select screen proving five gardens x four modes.
+  const calmWardens = () => {
+    run.calm = true;
+    run.wardens.forEach((w) => { w.at = Math.floor(w.path.length / 2); });
+  };
   if (name === 'cover') {
-    startRun('journey', 3, 'honey-2026');
+    startRun('journey', 3, 'honey-7');
+    calmWardens();
     exploreTo(0.44, 96);
+    calmWardens();
     useHint(run, frozenNow);
     run.events.length = 0;
   } else if (name === 'mist') {
     startRun('mist', 0, 'honey-2026');
-    walkShare(0.72, 49);
+    calmWardens();
+    walkShare(0.60, 44);
+    calmWardens();
   } else if (name === 'sprint') {
-    startRun('sprint', 2, 'honey-42');
-    walkShare(0.42, 19);
-    run.ghostAt = (run.optimalPath.length - 1) * 0.56;
+    startRun('sprint', 2, 'honey-555');
+    calmWardens();
+    walkShare(0.50, 24);
+    calmWardens();
+    run.ghostAt = (run.optimalPath.length - 1) * 0.62;
+  } else if (name === 'select') {
+    startRun('journey', 3, 'honey-2026');
+    selGarden = 3;
+    selMode = 0;
+    screen = 'select';
+    return;
   } else if (name === 'win') {
     startRun('journey', 1, 'honey-2026');
+    calmWardens();
     walkShare(1, 63);
     run.finishedMs = 63_000;
   }

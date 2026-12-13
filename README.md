@@ -5,11 +5,12 @@
 [![reward](https://make.fun/badge/best-maze-game-20261212-1200/chenxiaoli367/honeywake/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
 
 A moonlit hedge maze: guide the bee through five night gardens, gather every
-glowing daisy's pollen, follow your golden thread, and fly home to the hive
-marked EXIT before moonset. Race a ghost bee along the perfect route in
-Sprint, explore through soft mist, or take the shared Daily maze. Every run
-is timed and counted, your flight map fills as you explore, and your honey
-efficiency earns an S, A, B or C.
+glowing daisy's pollen, fetch the moon key to open the vine gate sealing
+one daisy, dodge the warden wasps patrolling their beats, follow your
+golden thread, and fly home to the hive marked EXIT before moonset. Race
+a ghost bee along the perfect route in Sprint, explore through soft mist,
+or take the shared Daily maze. Every run is timed and counted, your flight
+map fills as you explore, and your honey efficiency earns an S, A, B or C.
 
 ![Honeywake cover](screenshots/1-cover.jpg)
 
@@ -28,6 +29,7 @@ node serve.ts   # then open http://localhost:8080
 | SPACE on a violet ring | Jump to its partner ring (1 step) |
 | H | Hint: next 7 steps of the optimal route (3 per run) |
 | P / Esc | Pause · R restart · M mute |
+| G | Garden & mode select (five gardens, four modes, live previews) |
 | 1–4 | Journey / Sprint / Mist / Daily |
 | C | Copy a seed link to this exact garden |
 
@@ -39,7 +41,11 @@ Midnight Vale 25×17 — each with its own palette and signature plant.
 Journey strings them together; Sprint races a translucent ghost bee flying
 the optimal route; Mist hides the garden beyond your glow while explored
 corridors linger; Daily derives the seed from the UTC date so everyone
-shares one maze. Starlight nectar is optional, with a combo chime. Mazes
+shares one maze. A vine gate seals one daisy in every garden; the moon key
+that opens it lies elsewhere, and the optimal route always fetches it
+first. Warden wasps patrol straight corridors one cell per bee step —
+meet one and you are stung back along your thread, dropping a nectar.
+Starlight nectar is optional, with a combo chime. Mazes
 are seeded and reproducible: `?seed=honey-2026&mode=mist&garden=2` replays
 an exact garden, and best results persist per garden, mode and seed.
 
@@ -53,28 +59,34 @@ Plain static files under `game/`, one clear job per module, no library:
 - `game/src/solver.js` — optimal route: key-point BFS distances + subset DP
 - `game/src/state.js` — the run state machine (steps, pollen, timer, rating)
 - `game/src/art.js` — night-garden rendering, static layer + glow sprites
-- `game/src/hud.js` — flight panel, flight map, overlays
+- `game/src/hud.js` — flight panel, flight map, garden/mode select, overlays
 - `game/src/audio.js` — synthesized pentatonic chimes, no audio files
 - `game/src/input.js` — keyboard, mouse and touch as intents
 - `game/src/main.js` — loop, click-to-fly, screenshot scenes (`?shot=`)
 
-The solver replaces a BFS over the full (cell × pollen-mask) state space
-with BFS from each key point plus a subset DP over the flowers. Measured
-with `node tools/bench.mjs` (40 mazes per garden, same optimum every time):
-4.0×–13.9× faster, the largest garden solving in ~0.4 ms. Rendering
+The solver replaces a BFS over the full (cell × pollen-mask × key) state
+space with BFS from each key point plus a subset DP over the targets;
+legs before the key use gate-shut distances, legs after it gate-open
+ones, so the optimum is exact with the gate in play. Measured with
+`node tools/bench.mjs` (40 mazes per garden, same optimum every time):
+2.9×–12.1× faster, the largest garden solving in ~0.75 ms. Wardens are
+an execution hazard, not a routing one: they never change the optimal
+step count. Rendering
 pre-renders hedges and sky to an offscreen layer and glows to sprites, so a
 frame is one `drawImage` plus the living things — no per-frame `shadowBlur`.
 
 ## Tests
 
 ```sh
-node --test tests/honeywake.test.mjs   # 12 property tests, no dependencies
+node --test tests/honeywake.test.mjs   # 15 property tests, no dependencies
 node tools/bench.mjs                   # solver benchmark vs full-state BFS
 ```
 
 Properties cover connectivity, placement disjointness, solver optimality
-against an independent full-state oracle, optimal-route replay winning in
-exactly the optimal steps, pollen monotonicity, the locked hive, ring-hop
+against an independent full-state oracle (key and gate included),
+optimal-route replay winning in exactly the optimal steps, pollen
+monotonicity, the locked hive and vine gate, key reachable gate-shut
+while the gated daisy is not, warden beats staying in corridors, ring-hop
 cost, hint prefixes, pause-frozen timing and seed determinism — over
 hundreds of seeds per garden. Every bug found tonight carries a regression
 test with its repro seed. `INVARIANTS.md` separates what is proved from

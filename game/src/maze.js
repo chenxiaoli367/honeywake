@@ -37,7 +37,7 @@ export function openNeighbours(maze, i) {
  * because the hive stays shut until every flower is gathered. Generation
  * guarantees the rest of the garden is connected without it (see below).
  */
-export function bfs(maze, from, terminal = maze.exit) {
+export function bfs(maze, from, terminal = maze.exit, blocked = -1) {
   const dist = new Int32Array(maze.cols * maze.rows).fill(-1);
   const parent = new Int32Array(maze.cols * maze.rows).fill(-1);
   const queue = [from];
@@ -46,14 +46,14 @@ export function bfs(maze, from, terminal = maze.exit) {
     const cur = queue[head];
     if (cur === terminal && cur !== from) continue; // end here, never through
     for (const { to } of openNeighbours(maze, cur)) {
-      if (dist[to] !== -1) continue;
+      if (dist[to] !== -1 || to === blocked) continue;
       dist[to] = dist[cur] + 1;
       parent[to] = cur;
       queue.push(to);
     }
     // A jump ring is a one-step edge to its partner ring.
     const partner = maze.ringPartner.get(cur);
-    if (partner !== undefined && dist[partner] === -1) {
+    if (partner !== undefined && dist[partner] === -1 && partner !== blocked) {
       dist[partner] = dist[cur] + 1;
       parent[partner] = cur;
       queue.push(partner);
@@ -99,6 +99,7 @@ function buildOnce(garden, seed) {
     start: cellIndex({ cols }, 0, rows - 1),
     exit: cellIndex({ cols }, cols - 1, 0),
     flowers: [], nectar: [], rings: [], ringPartner: new Map(),
+    key: -1, gate: -1, gatedFlower: -1, wardens: [],
   };
 
   // Recursive backtracker, iterative so big gardens cannot overflow a stack.
@@ -169,6 +170,55 @@ function buildOnce(garden, seed) {
     maze.rings = ringCells;
     maze.ringPartner.set(ringCells[0], ringCells[1]);
     maze.ringPartner.set(ringCells[1], ringCells[0]);
+  }
+
+  // A vine gate seals one dead-end daisy; the moon key lies elsewhere.
+  // The key must be reachable with the gate shut, or there is no gate.
+  const deadEnds = [];
+  for (let i = 0; i < cols * rows; i++) {
+    if (taken.has(i)) continue;
+    const open = openNeighbours(maze, i);
+    if (open.length === 1 && !taken.has(open[0].to)) deadEnds.push([i, open[0].to]);
+  }
+  for (const [dead, gate] of rng.shuffled(deadEnds)) {
+    const keyCells = spread(1, Math.floor((cols + rows) / 3));
+    if (!keyCells.length) break;
+    const key = keyCells[0];
+    if (key === gate || key === dead) continue;
+    const closed = bfs(maze, maze.start, maze.exit, gate).dist;
+    if (closed[key] < 0) continue; // key behind its own gate: reject
+    maze.gate = gate;
+    maze.key = key;
+    maze.gatedFlower = dead;
+    maze.flowers = [...maze.flowers.slice(0, -1), dead];
+    taken.add(gate);
+    break;
+  }
+
+  // Warden wasps patrol straight corridors, ping-pong, one cell per bee
+  // step. Their beat never covers the start, hive, key or gate.
+  const runs = [];
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      const path = [];
+      let cx = x, cy = y;
+      while (cx < cols && cy < rows) {
+        const i = cellIndex(maze, cx, cy);
+        path.push(i);
+        const stepDir = DIRS.find((d) => d.dx === dx && d.dy === dy);
+        if (walls[i] & stepDir.wall) break;
+        cx += dx; cy += dy;
+      }
+      if (path.length >= 5) runs.push(path.slice(0, 6));
+    }
+  }
+  const wardenCount = garden.cols >= 19 ? 2 : 1;
+  for (const path of rng.shuffled(runs)) {
+    if (maze.wardens.length >= wardenCount) break;
+    if (path.some((i) => i === maze.start || i === maze.exit ||
+        i === maze.key || i === maze.gate)) continue;
+    if (maze.wardens.some((w) => w.path.some((i) => path.includes(i)))) continue;
+    maze.wardens.push({ path });
   }
   return maze;
 }

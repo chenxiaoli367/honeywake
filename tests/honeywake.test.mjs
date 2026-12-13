@@ -9,7 +9,7 @@ import { buildMaze, bfs, openNeighbours, cellXY } from '../game/src/maze.js';
 import { optimalRoute, hintCells } from '../game/src/solver.js';
 import {
   newRun, step, jump, useHint, togglePause, elapsedMs, pollenCount,
-  pollenDone, remainingFlowers, rating, PHASE,
+  pollenDone, remainingFlowers, remainingTargets, rating, PHASE,
 } from '../game/src/state.js';
 import { makeRng } from '../game/src/rng.js';
 
@@ -21,26 +21,28 @@ const dirName = (maze, a, b) => {
 const isHop = (maze, a, b) =>
   maze.ringPartner.get(a) === b && !openNeighbours(maze, a).some((m) => m.to === b);
 
-/** Independent oracle: BFS over the full (cell, pollen-mask) state space. */
+/** Independent oracle: BFS over (cell, pollen-mask, has-key) states. */
 function oracleOptimal(maze) {
   const n = maze.flowers.length;
   const flowerAt = new Map(maze.flowers.map((c, i) => [c, i]));
   const full = (1 << n) - 1;
-  const seen = new Set([maze.start + ':0']);
-  let frontier = [[maze.start, 0]];
+  const seen = new Set([maze.start + ':0:0']);
+  let frontier = [[maze.start, 0, maze.key < 0]];
   for (let steps = 0; frontier.length; steps++) {
     const next = [];
-    for (const [cell, mask] of frontier) {
+    for (const [cell, mask, hasKey] of frontier) {
       if (cell === maze.exit && mask === full) return steps;
       const moves = openNeighbours(maze, cell).map((m) => m.to);
       const partner = maze.ringPartner.get(cell);
       if (partner !== undefined) moves.push(partner);
       for (const to of moves) {
         if (to === maze.exit && mask !== full) continue; // hive locked
+        if (to === maze.gate && !hasKey) continue;        // vine gate shut
         let m2 = mask;
         if (flowerAt.has(to)) m2 |= 1 << flowerAt.get(to);
-        const key = to + ':' + m2;
-        if (!seen.has(key)) { seen.add(key); next.push([to, m2]); }
+        const k2 = hasKey || to === maze.key;
+        const key = to + ':' + m2 + ':' + (k2 ? 1 : 0);
+        if (!seen.has(key)) { seen.add(key); next.push([to, m2, k2]); }
       }
     }
     frontier = next;
@@ -65,7 +67,8 @@ test('every garden is connected, start differs from exit, placements disjoint', 
 test('solver optimum equals the full-state oracle optimum', () => {
   for (const garden of GARDENS) for (const seed of SEEDS.slice(0, 60)) {
     const maze = buildMaze(garden, seed);
-    assert.equal(optimalRoute(maze, maze.start, maze.flowers).steps,
+    assert.equal(optimalRoute(maze, maze.start,
+        maze.key >= 0 ? [...maze.flowers, maze.key] : maze.flowers).steps,
       oracleOptimal(maze), `suboptimal ${garden.id} ${seed}`);
   }
 });
@@ -73,6 +76,7 @@ test('solver optimum equals the full-state oracle optimum', () => {
 test('replaying the optimal route wins in exactly the optimal steps', () => {
   for (const garden of GARDENS) for (const seed of SEEDS.slice(0, 80)) {
     const run = newRun(garden, MODES[0], seed);
+    run.calm = true; // wardens punish execution, never change the optimum
     let now = 1000;
     for (let i = 1; i < run.optimalPath.length; i++) {
       const a = run.optimalPath[i - 1], b = run.optimalPath[i];
@@ -97,7 +101,7 @@ test('pollen mask only grows; steps count legal moves only', () => {
       assert.equal(run.pollenMask & mask, mask, `mask shrank ${seed}`);
       mask = run.pollenMask;
       assert.equal(run.steps, moves);
-      assert.equal(run.route.length, moves + 1);
+      assert.ok(run.route.length >= moves + 1); // stings append knockbacks
     }
   }
 });
@@ -129,9 +133,9 @@ test('hints are a prefix of the optimal route and run out after three', () => {
   const run = newRun(GARDENS[2], MODES[0], 'hint-check');
   for (let h = 0; h < 3; h++) {
     assert.equal(useHint(run, 1000), true);
-    const optimal = optimalRoute(run.maze, run.bee, remainingFlowers(run)).path;
+    const optimal = optimalRoute(run.maze, run.bee, remainingTargets(run), run.maze.exit, run.hasKey).path;
     assert.deepEqual(run.hint, optimal.slice(1, 8));
-    assert.deepEqual(run.hint, hintCells(run.maze, run.bee, remainingFlowers(run), 7));
+    assert.deepEqual(run.hint, hintCells(run.maze, run.bee, remainingTargets(run), 7, run.hasKey));
   }
   assert.equal(useHint(run, 1000), false);
 });
@@ -197,4 +201,64 @@ test('walls refuse steps for free; rating bands are monotone', () => {
   });
   assert.deepEqual(grades, ['S', 'S', 'A', 'B', 'C']);
   assert.ok(pollenCount(run) === 0 && !pollenDone(run));
+});
+
+test('moon key is reachable gate-shut; gated daisy only gate-open', () => {
+  let gated = 0;
+  for (const garden of GARDENS) for (const seed of SEEDS) {
+    const maze = buildMaze(garden, seed);
+    if (maze.gate < 0) continue;
+    gated++;
+    const shut = bfs(maze, maze.start, maze.exit, maze.gate).dist;
+    assert.ok(shut[maze.key] >= 0, `key behind gate ${garden.id} ${seed}`);
+    assert.equal(shut[maze.gatedFlower], -1, `gated daisy open ${garden.id} ${seed}`);
+    const open = bfs(maze, maze.start).dist;
+    assert.ok(open[maze.gatedFlower] >= 0 && open[maze.exit] >= 0);
+    assert.ok(maze.flowers.includes(maze.gatedFlower));
+  }
+  assert.ok(gated > SEEDS.length, 'gate should appear in most gardens');
+});
+
+test('the vine gate refuses entry without the moon key', () => {
+  for (const seed of SEEDS.slice(0, 60)) {
+    const run = newRun(GARDENS[2], MODES[0], seed);
+    if (run.maze.gate < 0) continue;
+    run.calm = true;
+    const neighbour = openNeighbours(run.maze, run.maze.gate)
+      .find((m) => m.to !== run.maze.gatedFlower);
+    run.bee = neighbour.to;
+    const into = dirName(run.maze, run.bee, run.maze.gate);
+    assert.equal(step(run, into, 1000), false, `entered shut gate ${seed}`);
+    run.hasKey = true;
+    assert.equal(step(run, into, 2000), true, `key did not open gate ${seed}`);
+    assert.equal(run.bee, run.maze.gate);
+  }
+});
+
+test('warden beats are corridors; a sting knocks the bee back on-thread', () => {
+  for (const garden of GARDENS) for (const seed of SEEDS.slice(0, 60)) {
+    const maze = buildMaze(garden, seed);
+    for (const w of maze.wardens) {
+      assert.ok(w.path.length >= 5);
+      for (let i = 1; i < w.path.length; i++) {
+        assert.ok(openNeighbours(maze, w.path[i - 1]).some((m) => m.to === w.path[i]),
+          `warden beat crosses a wall ${garden.id} ${seed}`);
+      }
+      assert.ok(!w.path.includes(maze.start) && !w.path.includes(maze.exit));
+    }
+  }
+  const run = newRun(GARDENS[3], MODES[0], 'warden-check');
+  assert.ok(run.wardens.length >= 1);
+  const w = run.wardens[0];
+  // Stand where the warden steps next, with a thread behind us.
+  run.route = [run.maze.start, run.maze.start, run.maze.start, run.maze.start,
+    run.maze.start, run.maze.start, w.path[1]];
+  run.bee = w.path[1];
+  const dir = openNeighbours(run.maze, run.bee)[0].dir.name;
+  const before = run.bee;
+  step(run, dir, 1000);
+  if (run.events.some((e) => e.type === 'sting')) {
+    assert.ok(run.route.includes(run.bee), 'knockback left the thread');
+    assert.notEqual(run.bee, before);
+  }
 });

@@ -10,7 +10,8 @@ export const PHASE = { TITLE: 'title', PLAY: 'play', PAUSE: 'pause', WIN: 'win',
 
 export function newRun(garden, mode, seed) {
   const maze = buildMaze(garden, seed);
-  const optimal = optimalRoute(maze, maze.start, maze.flowers);
+  const targets = maze.key >= 0 ? [...maze.flowers, maze.key] : maze.flowers;
+  const optimal = optimalRoute(maze, maze.start, targets);
   return {
     garden, mode, seed, maze,
     phase: PHASE.PLAY,
@@ -19,6 +20,9 @@ export function newRun(garden, mode, seed) {
     visited: new Set([maze.start]),
     route: [maze.start],       // the golden thread, in order
     pollenMask: 0,             // bit i = flower i collected; only ever grows
+    hasKey: maze.key < 0,      // moon key opens the vine gate
+    wardens: maze.wardens.map((w) => ({ path: w.path, at: 0, dir: 1 })),
+    calm: false,               // title/staged scenes: wardens hold still
     nectarTaken: new Set(),
     nectarCombo: 0,            // nectar gathered without a wasted detour
     steps: 0,
@@ -41,6 +45,9 @@ export const pollenCount = (run) =>
 export const pollenDone = (run) => pollenCount(run) === run.maze.flowers.length;
 export const remainingFlowers = (run) =>
   run.maze.flowers.filter((_, i) => !(run.pollenMask & (1 << i)));
+/** Everything the optimal route still has to visit, key included. */
+export const remainingTargets = (run) =>
+  run.hasKey ? remainingFlowers(run) : [...remainingFlowers(run), run.maze.key];
 export const flightMapShare = (run) =>
   run.visited.size / (run.maze.cols * run.maze.rows);
 
@@ -58,6 +65,10 @@ function collectAt(run, cell) {
     run.pollenMask |= 1 << flower;
     run.events.push({ type: 'pollen', cell, count: pollenCount(run) });
     if (pollenDone(run)) run.events.push({ type: 'hive-open', cell: run.maze.exit });
+  }
+  if (cell === run.maze.key && !run.hasKey) {
+    run.hasKey = true;
+    run.events.push({ type: 'key', cell });
   }
   if (run.maze.nectar.includes(cell) && !run.nectarTaken.has(cell)) {
     run.nectarTaken.add(cell);
@@ -79,9 +90,34 @@ function arrive(run, cell, now) {
 }
 
 /**
+ * Wardens advance one cell per bee step, ping-pong along their beat.
+ * Meeting one stings: the bee is knocked back along her own thread and
+ * drops a nectar. Deterministic, so a careful player can time the beat.
+ */
+function advanceWardens(run) {
+  if (run.calm || run.phase !== PHASE.PLAY) return;
+  for (const w of run.wardens) {
+    w.at += w.dir;
+    if (w.at >= w.path.length - 1) { w.at = w.path.length - 1; w.dir = -1; }
+    if (w.at <= 0) { w.at = 0; w.dir = 1; }
+    if (w.path[w.at] === run.bee) {
+      const back = run.route[Math.max(0, run.route.length - 7)];
+      run.bee = back;
+      run.route.push(back);
+      run.visited.add(back);
+      if (run.nectarTaken.size) {
+        run.nectarTaken.delete([...run.nectarTaken].pop());
+      }
+      run.events.push({ type: 'sting', cell: back });
+    }
+  }
+}
+
+/**
  * Try to step one cell in direction `dirName`. Returns true when the bee
  * moved. Walls refuse the step and cost nothing; the hive refuses entry
- * until every flower's pollen is gathered, and says so.
+ * until every flower's pollen is gathered, and the vine gate until the
+ * moon key is held. Both say so.
  */
 export function step(run, dirName, now) {
   if (run.phase !== PHASE.PLAY) return false;
@@ -91,10 +127,15 @@ export function step(run, dirName, now) {
     run.events.push({ type: 'hive-locked', cell: run.maze.exit });
     return false;
   }
+  if (move.to === run.maze.gate && !run.hasKey) {
+    run.events.push({ type: 'gate-locked', cell: run.maze.gate });
+    return false;
+  }
   if (run.startedAt === null) run.startedAt = now;
   run.steps += 1;
   if (move.dir.dx !== 0) run.facing = move.dir.dx;
   arrive(run, move.to, now);
+  advanceWardens(run);
   return true;
 }
 
@@ -107,6 +148,7 @@ export function jump(run, now) {
   run.steps += RULES.jumpCost;
   run.events.push({ type: 'jump', cell: partner });
   arrive(run, partner, now);
+  advanceWardens(run);
   return true;
 }
 
@@ -114,7 +156,8 @@ export function jump(run, now) {
 export function useHint(run, now) {
   if (run.phase !== PHASE.PLAY || run.hintsLeft <= 0) return false;
   run.hintsLeft -= 1;
-  run.hint = hintCells(run.maze, run.bee, remainingFlowers(run), RULES.hintSteps);
+  run.hint = hintCells(run.maze, run.bee, remainingTargets(run),
+    RULES.hintSteps, run.hasKey);
   run.hintUntil = now + 4000;
   run.events.push({ type: 'hint', cell: run.bee });
   return true;

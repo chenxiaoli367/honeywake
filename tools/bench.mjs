@@ -1,5 +1,5 @@
 // Solver benchmark: key-point distances + subset DP (what the game runs)
-// against a BFS over the full (cell x pollen-mask) state space (the obvious
+// against a BFS over the full (cell x pollen-mask x key) state space (the obvious
 // approach). Run: node tools/bench.mjs
 
 import { GARDENS } from '../game/src/config.js';
@@ -10,21 +10,23 @@ function fullStateBfs(maze) {
   const n = maze.flowers.length;
   const flowerAt = new Map(maze.flowers.map((c, i) => [c, i]));
   const full = (1 << n) - 1;
-  const seen = new Set([maze.start]);
-  let frontier = [[maze.start, 0]];
+  const seen = new Set([maze.start * 128 + (maze.key < 0 ? 1 : 0)]);
+  let frontier = [[maze.start, 0, maze.key < 0]];
   for (let steps = 0; frontier.length; steps++) {
     const next = [];
-    for (const [cell, mask] of frontier) {
+    for (const [cell, mask, hasKey] of frontier) {
       if (cell === maze.exit && mask === full) return steps;
       const moves = openNeighbours(maze, cell).map((m) => m.to);
       const partner = maze.ringPartner.get(cell);
       if (partner !== undefined) moves.push(partner);
       for (const to of moves) {
         if (to === maze.exit && mask !== full) continue;
+        if (to === maze.gate && !hasKey) continue;
         let m2 = mask;
         if (flowerAt.has(to)) m2 |= 1 << flowerAt.get(to);
-        const key = to * 64 + m2;
-        if (!seen.has(key)) { seen.add(key); next.push([to, m2]); }
+        const k2 = hasKey || to === maze.key;
+        const key = to * 128 + m2 * 2 + (k2 ? 1 : 0);
+        if (!seen.has(key)) { seen.add(key); next.push([to, m2, k2]); }
       }
     }
     frontier = next;
@@ -40,7 +42,7 @@ for (const garden of GARDENS) {
     for (const maze of mazes) total += fn(maze);
     return { ms: performance.now() - t0, total };
   };
-  const fast = time((m) => optimalRoute(m, m.start, m.flowers).steps);
+  const fast = time((m) => optimalRoute(m, m.start, m.key >= 0 ? [...m.flowers, m.key] : m.flowers).steps);
   const slow = time(fullStateBfs);
   console.log(
     garden.name.padEnd(16),

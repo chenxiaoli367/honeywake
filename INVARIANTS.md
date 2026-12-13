@@ -29,8 +29,12 @@ regression property test with its repro seed.
 - Every garden is connected, and stays connected without passing through
   the hive; start ≠ exit; flowers, nectar and rings are disjoint and never
   on the start or exit. (240 seeds × 5 gardens)
-- The DP optimum equals an independent full-state (cell × pollen-mask) BFS
-  oracle. (60 seeds × 5 gardens)
+- The DP optimum equals an independent full-state (cell × pollen-mask ×
+  key) BFS oracle, gate included. (60 seeds × 5 gardens)
+- The moon key is always reachable with the vine gate shut, and the gated
+  daisy is reachable only once it opens. (240 seeds × 5 gardens)
+- Warden beats are straight open corridors, never covering start or hive;
+  a sting knocks the bee back onto her own thread. (60 seeds × 5)
 - Replaying the optimal route through the real `step`/`jump` rules wins in
   exactly the optimal number of steps and earns an S. (80 seeds × 5)
 - Random wandering never shrinks the pollen mask, and `steps` always
@@ -46,3 +50,6 @@ regression property test with its repro seed.
 - `ember seed-45` — the two jump rings landed in adjacent cells, so route
   replay mistook a ring hop for a step into a wall. Hop detection now
   checks ring partnership plus the absence of an open passage.
+- Gate DP, first run — unreachable legs priced at BFS distance -1 made the
+  DP prefer impossible routes through the shut gate. Unreachable is now
+  Infinity, and the oracle test covers it.

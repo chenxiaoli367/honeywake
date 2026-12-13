@@ -94,7 +94,7 @@ export function renderStaticLayer(run, geo) {
     ctx.fillStyle = (x + y) % 2 ? pal.floorA : pal.floorB;
     ctx.fillRect(geo.ox + x * cell, geo.oy + y * cell, cell + 1, cell + 1);
   }
-  for (let i = 0; i < maze.cols * maze.rows * 3; i++) {
+  for (let i = 0; i < maze.cols * maze.rows * 1.2; i++) {
     ctx.fillStyle = `rgba(190,255,190,${rng.range(0.03, 0.10)})`;
     ctx.beginPath();
     ctx.arc(geo.ox + rng.range(0, geo.w), geo.oy + rng.range(0, geo.h), rng.range(1, 2.6), 0, 7);
@@ -142,7 +142,7 @@ function drawHedges(ctx, run, geo, rng) {
 
   // Leaf puffs along every segment, seeded so the garden is stable.
   for (const [x1, y1, x2, y2] of segments) {
-    const puffs = Math.max(3, Math.round(cell / 9));
+    const puffs = Math.max(2, Math.round(cell / 15));
     for (let i = 0; i <= puffs; i++) {
       const t = i / puffs;
       const [px, py] = point(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t);
@@ -150,10 +150,10 @@ function drawHedges(ctx, run, geo, rng) {
       const jy = py + rng.range(-thick * 0.22, thick * 0.22);
       const r = thick * rng.range(0.30, 0.46);
       ctx.fillStyle = rng.next() < 0.5 ? pal.hedge : pal.hedgeHi;
-      ctx.globalAlpha = rng.range(0.55, 0.95);
+      ctx.globalAlpha = rng.range(0.32, 0.62);
       ctx.beginPath(); ctx.arc(jx, jy - r * 0.18, r, 0, 7); ctx.fill();
       ctx.globalAlpha = 1;
-      if (rng.next() < 0.30) drawPlant(ctx, garden.plant, jx, jy - r * 0.5, cell, pal, rng);
+      if (rng.next() < 0.16) drawPlant(ctx, garden.plant, jx, jy - r * 0.5, cell, pal, rng);
     }
   }
 }
@@ -306,7 +306,7 @@ function drawNectar(ctx, x, y, cell, t) {
 /** The bee herself, big enough to read at thumbnail size. */
 export function drawBee(ctx, x, y, cell, t, facing, pollen, ghost = false) {
   const bob = Math.sin(t * 5.2) * cell * 0.045;
-  const s = cell * 0.74;
+  const s = cell * 0.9;
   ctx.save();
   ctx.translate(x, y + bob);
   ctx.scale(facing, 1);
@@ -378,7 +378,7 @@ function drawMist(ctx, run, geo, beeXY, t) {
   const fog = document.createElement('canvas');
   fog.width = geo.w; fog.height = geo.h;
   const f = fog.getContext('2d');
-  f.fillStyle = 'rgba(72,92,140,0.58)';
+  f.fillStyle = 'rgba(46,62,104,0.64)';
   f.fillRect(0, 0, geo.w, geo.h);
   f.globalCompositeOperation = 'destination-out';
   // Explored cells keep a faint memory through the mist.
@@ -408,6 +408,108 @@ function drawMist(ctx, run, geo, beeXY, t) {
   }
 }
 
+/** The moon key: a glowing crescent key, labelled so its job is obvious. */
+function drawKey(ctx, x, y, cell, t) {
+  const bob = Math.sin(t * 2.8) * cell * 0.05;
+  drawGlow(ctx, x, y + bob, cell * 0.95, 'rgba(190,225,255,0.9)');
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.rotate(-0.6);
+  ctx.strokeStyle = '#ffe9a3';
+  ctx.lineWidth = Math.max(3, cell * 0.09);
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(-cell * 0.18, 0, cell * 0.20, 0.7, 5.6); ctx.stroke(); // crescent bow
+  ctx.beginPath();
+  ctx.moveTo(cell * 0.02, 0); ctx.lineTo(cell * 0.38, 0);
+  ctx.moveTo(cell * 0.26, 0); ctx.lineTo(cell * 0.26, cell * 0.16);
+  ctx.moveTo(cell * 0.38, 0); ctx.lineTo(cell * 0.38, cell * 0.20);
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#dff2ff';
+  ctx.font = `bold ${Math.max(11, cell * 0.26)}px Verdana, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('KEY', x, y + cell * 0.52);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+}
+
+/** The vine gate: a leafy arch with a golden padlock, or parted when open. */
+function drawGate(ctx, x, y, cell, t, open) {
+  drawGlow(ctx, x, y, cell * 0.8, open ? 'rgba(160,255,190,0.5)' : 'rgba(120,220,150,0.65)');
+  ctx.strokeStyle = '#2e7d46';
+  ctx.lineWidth = Math.max(4, cell * 0.13);
+  ctx.lineCap = 'round';
+  const spread = open ? cell * 0.46 : cell * 0.34;
+  ctx.beginPath();
+  ctx.moveTo(x - spread, y + cell * 0.48);
+  ctx.quadraticCurveTo(x - spread, y - cell * 0.42, x, y - cell * 0.42);
+  ctx.quadraticCurveTo(x + spread, y - cell * 0.42, x + spread, y + cell * 0.48);
+  ctx.stroke();
+  if (!open) {
+    ctx.strokeStyle = 'rgba(46,125,70,0.9)';
+    ctx.lineWidth = Math.max(3, cell * 0.08);
+    for (const dx of [-0.18, 0, 0.18]) {
+      ctx.beginPath();
+      ctx.moveTo(x + cell * dx, y - cell * 0.38);
+      ctx.quadraticCurveTo(x + cell * (dx + 0.08), y, x + cell * dx, y + cell * 0.44);
+      ctx.stroke();
+    }
+    // Golden padlock at the centre.
+    ctx.fillStyle = '#f6bc3c';
+    roundRect(ctx, x - cell * 0.16, y - cell * 0.02, cell * 0.32, cell * 0.30, 4); ctx.fill();
+    ctx.strokeStyle = '#8a5a10'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y - cell * 0.02, cell * 0.11, Math.PI, 0); ctx.stroke();
+    ctx.fillStyle = '#5d3a08';
+    ctx.beginPath(); ctx.arc(x, y + cell * 0.12, cell * 0.045, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = '#c9ffd9';
+  ctx.font = `bold ${Math.max(10, cell * 0.24)}px Verdana, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(open ? 'OPEN' : 'GATE', x, y - cell * 0.58);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+}
+
+/** A warden wasp on her beat: orange, striped, stinger out, clearly trouble. */
+function drawWarden(ctx, x, y, cell, t) {
+  const s = cell * 0.82;
+  drawGlow(ctx, x, y, cell * 0.8, 'rgba(255,120,60,0.55)');
+  ctx.save();
+  ctx.translate(x, y + Math.sin(t * 6 + x) * cell * 0.04);
+  const flap = Math.sin(t * 34) * 0.5;
+  ctx.fillStyle = 'rgba(230,240,255,0.75)';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(side * s * 0.16, -s * 0.34, s * 0.30, s * 0.13,
+      side * (0.7 + flap * 0.4), 0, 7);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#ff8f1f';
+  ctx.beginPath(); ctx.ellipse(0, 0, s * 0.52, s * 0.36, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = 'rgba(70,30,0,0.9)';
+  ctx.lineWidth = Math.max(2, s * 0.05); ctx.stroke();
+  ctx.fillStyle = '#26221e';
+  for (const dx of [-0.28, -0.02, 0.24]) {
+    ctx.beginPath();
+    ctx.ellipse(s * dx, 0, s * 0.09, s * 0.34, 0.15, 0, 7);
+    ctx.fill();
+  }
+  // Stinger and angry head.
+  ctx.fillStyle = '#26221e';
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.50, 0); ctx.lineTo(-s * 0.78, s * 0.07); ctx.lineTo(-s * 0.50, s * 0.14);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(s * 0.48, -s * 0.05, s * 0.24, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = Math.max(2, s * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(s * 0.36, -s * 0.22); ctx.lineTo(s * 0.56, -s * 0.12);
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#ffb37a';
+  ctx.font = `bold ${Math.max(10, cell * 0.24)}px Verdana, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('WARDEN', x, y - cell * 0.62);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+}
+
 /** One full frame of the garden (the panel is hud.js's job). */
 export function drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles) {
   const { maze, garden } = run;
@@ -415,8 +517,9 @@ export function drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles) {
 
   // The golden thread of the route so far.
   if (run.route.length > 1) {
-    ctx.strokeStyle = 'rgba(255,196,64,0.85)';
-    ctx.lineWidth = Math.max(3, geo.cell * 0.09);
+    ctx.strokeStyle = 'rgba(255,205,80,0.9)';
+    ctx.lineWidth = Math.max(3.5, geo.cell * 0.11);
+    ctx.setLineDash([0.1, Math.max(8, geo.cell * 0.30)]);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -429,11 +532,7 @@ export function drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles) {
       if (i === 0 || hop) ctx.moveTo(c.x, c.y); else ctx.lineTo(c.x, c.y);
     });
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255,230,150,0.9)';
-    for (const cell of run.route) {
-      const c = cellCenter(geo, maze, cell);
-      ctx.beginPath(); ctx.arc(c.x, c.y, Math.max(2, geo.cell * 0.05), 0, 7); ctx.fill();
-    }
+    ctx.setLineDash([]);
   }
 
   // Hint: the next steps of the optimal route, as fading violet footprints.
@@ -459,6 +558,30 @@ export function drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles) {
   for (const cell of maze.rings) {
     const c = cellCenter(geo, maze, cell);
     drawRing(ctx, c.x, c.y, geo.cell, t);
+  }
+  if (maze.key >= 0 && !run.hasKey) {
+    const c = cellCenter(geo, maze, maze.key);
+    drawKey(ctx, c.x, c.y, geo.cell, t);
+  }
+  if (maze.gate >= 0) {
+    const c = cellCenter(geo, maze, maze.gate);
+    drawGate(ctx, c.x, c.y, geo.cell, t, run.hasKey);
+  }
+  // Warden beats as faint red dotted patrol lines, wasps on top.
+  for (const w of run.wardens) {
+    ctx.strokeStyle = 'rgba(255,110,70,0.5)';
+    ctx.lineWidth = Math.max(2.5, geo.cell * 0.07);
+    ctx.setLineDash([0.1, Math.max(7, geo.cell * 0.26)]);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    w.path.forEach((cell, i) => {
+      const c = cellCenter(geo, maze, cell);
+      if (i === 0) ctx.moveTo(c.x, c.y); else ctx.lineTo(c.x, c.y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const c = cellCenter(geo, maze, w.path[w.at]);
+    drawWarden(ctx, c.x, c.y, geo.cell, t);
   }
   const exitC = cellCenter(geo, maze, maze.exit);
   drawHive(ctx, exitC.x, exitC.y, geo.cell, t, pollenDone(run));
