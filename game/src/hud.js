@@ -2,7 +2,7 @@
 // says everything at a glance: garden, mode, TIME, STEPS, POLLEN, and the
 // FLIGHT MAP filling in as the bee explores. Big type, calm colours.
 
-import { LAYOUT, MODES } from './config.js';
+import { LAYOUT, MODES, CAMPAIGN_LEVELS } from './config.js';
 import { roundRect, drawBee } from './art.js';
 import { cellXY, openNeighbours } from './maze.js';
 import {
@@ -115,7 +115,7 @@ export function drawPanel(ctx, run, t, ui) {
   ctx.fillText('Honeywake', x + 14, 74);
   ctx.fillStyle = pal.accent;
   ctx.font = 'italic 17px Georgia, serif';
-  ctx.fillText(run.garden.name + '  ·  ' + run.mode.name, x + 16, 104);
+  ctx.fillText(run.mode.campaign ? run.garden.name : run.garden.name + '  ·  ' + run.mode.name, x + 16, 104);
   ctx.fillStyle = 'rgba(220,232,255,0.75)';
   ctx.font = '15px Verdana, sans-serif';
   ctx.fillText(run.mode.blurb, x + 16, 128);
@@ -161,10 +161,21 @@ export function drawPanel(ctx, run, t, ui) {
   ctx.font = '15px Verdana, sans-serif';
   ctx.fillText('Nectar ×' + run.nectarTaken.size + '   ·   ' + paceText(run), colA, objectiveY + 26);
   if (!run.mode.ghost) {
-    ctx.fillStyle = 'rgba(255,233,163,0.9)';
-    ctx.font = 'bold 13.5px Verdana, sans-serif';
-    ctx.fillText((run.maze.key < 0 ? '' : run.hasKey ? 'KEY held · GATE open' : 'KEY missing · GATE shut')
-      + (run.wardens.length ? ' · WARDENS ' + run.wardens.length : ''), colA, objectiveY + 48);
+    // Mechanism legend: every system in the garden, state included.
+    const legend = [
+      ['KEY', run.hasKey ? '#ffe9a3' : '#7fa8d8'],
+      ['GATE', run.hasKey ? '#7be495' : '#ff9e7a'],
+      ['WARDEN×' + run.wardens.length, '#ffb37a'],
+      ['EXIT', pollenDone(run) ? '#ffd54f' : '#9db8d8'],
+    ];
+    ctx.font = 'bold 11.5px Verdana, sans-serif';
+    let lx = colA;
+    for (const [text, colour] of legend) {
+      ctx.fillStyle = colour;
+      ctx.beginPath(); ctx.arc(lx + 5, objectiveY + 44, 5, 0, 7); ctx.fill();
+      ctx.fillText(text, lx + 14, objectiveY + 48);
+      lx += 20 + ctx.measureText(text).width + 7;
+    }
   }
   if (run.mode.ghost) {
     const ghostShare = run.ghostAt / Math.max(1, run.optimalPath.length - 1);
@@ -196,7 +207,7 @@ export function drawPanel(ctx, run, t, ui) {
   button('pause', run.phase === PHASE.PAUSE ? 'RESUME' : 'PAUSE', colA + 164, 76);
 
   ctx.fillStyle = 'rgba(200,216,245,0.8)';
-  ctx.font = '14.5px Verdana, sans-serif';
+  ctx.font = '13px Verdana, sans-serif';
   const lines = [
     'Arrows / WASD / click / swipe',
     'SPACE jump · V camera · G gardens',
@@ -314,7 +325,7 @@ export function drawOverlay(ctx, run, screen, t, ui) {
  * four modes. Real UI — click a card or press 1-5, Tab cycles the mode.
  * Returns clickable buttons ({id: 'garden-0'..'garden-4'|'mode-0'..}).
  */
-export function drawSelect(ctx, gardens, previews, selGarden, selMode, t) {
+export function drawSelect(ctx, gardens, previews, selGarden, selMode, t, campaignUnlocked = 1) {
   ctx.fillStyle = 'rgba(6,10,26,0.92)';
   ctx.fillRect(0, 0, LAYOUT.width, LAYOUT.height);
   ctx.textAlign = 'center';
@@ -323,7 +334,7 @@ export function drawSelect(ctx, gardens, previews, selGarden, selMode, t) {
   ctx.fillText('Honeywake', LAYOUT.width / 2, 84);
   ctx.fillStyle = '#dbe8ff';
   ctx.font = 'italic 21px Georgia, serif';
-  ctx.fillText('Five moonlit gardens · ghost sprint · warden wasps · moon keys · mist · daily',
+  ctx.fillText('Six gardens, one dawn · 25-level campaign · ghost sprint · warden wasps · moon keys · mist · daily',
     LAYOUT.width / 2, 122);
   ctx.font = '16px Verdana, sans-serif';
   ctx.fillStyle = 'rgba(200,216,245,0.85)';
@@ -331,8 +342,8 @@ export function drawSelect(ctx, gardens, previews, selGarden, selMode, t) {
     LAYOUT.width / 2, 152);
 
   const buttons = [];
-  const cardW = 228, cardH = 330, gap = 16;
-  const x0 = (LAYOUT.width - (cardW * 5 + gap * 4)) / 2, y0 = 182;
+  const cardW = 192, cardH = 300, gap = 12;
+  const x0 = (LAYOUT.width - (cardW * gardens.length + gap * (gardens.length - 1))) / 2, y0 = 176;
   gardens.forEach((garden, gi) => {
     const x = x0 + gi * (cardW + gap);
     const pal = garden.palette;
@@ -342,12 +353,12 @@ export function drawSelect(ctx, gardens, previews, selGarden, selMode, t) {
     ctx.lineWidth = gi === selGarden ? 3.5 : 1.5; ctx.stroke();
     // Live mini-maze preview, hedges in the garden's own colours.
     const maze = previews[gi];
-    const cell = Math.min((cardW - 28) / maze.cols, 168 / maze.rows);
+    const cell = Math.min((cardW - 24) / maze.cols, 150 / maze.rows);
     const mw = cell * maze.cols, mh = cell * maze.rows;
-    const ox = x + (cardW - mw) / 2, oy = y0 + 18 + (168 - mh) / 2;
+    const ox = x + (cardW - mw) / 2, oy = y0 + 16 + (150 - mh) / 2;
     ctx.fillStyle = pal.floorB;
     ctx.fillRect(ox, oy, mw, mh);
-    ctx.strokeStyle = pal.hedgeHi;
+    ctx.strokeStyle = garden.dawn ? pal.hedgeLo : pal.hedgeHi;
     ctx.lineWidth = Math.max(2, cell * 0.42);
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -372,23 +383,23 @@ export function drawSelect(ctx, gardens, previews, selGarden, selMode, t) {
     dot(maze.start, '#ffffff', Math.max(3, cell * 0.3));
 
     ctx.fillStyle = pal.accent;
-    ctx.font = 'bold 21px Georgia, serif';
-    ctx.fillText(garden.name, x + cardW / 2, y0 + 224);
+    ctx.font = 'bold 18px Georgia, serif';
+    ctx.fillText(garden.name, x + cardW / 2, y0 + 198);
     ctx.fillStyle = '#dbe8ff';
-    ctx.font = '14.5px Verdana, sans-serif';
+    ctx.font = '13px Verdana, sans-serif';
     ctx.fillText(`${garden.cols}×${garden.rows} · ${garden.flowers} daisies · ${maze.wardens.length} warden${maze.wardens.length > 1 ? 's' : ''}`,
-      x + cardW / 2, y0 + 250);
+      x + cardW / 2, y0 + 222);
     ctx.fillStyle = 'rgba(200,216,245,0.8)';
-    ctx.font = '13.5px Verdana, sans-serif';
-    ctx.fillText(garden.blurb, x + cardW / 2, y0 + 274);
+    ctx.font = '12px Verdana, sans-serif';
+    ctx.fillText(garden.blurb, x + cardW / 2, y0 + 244);
     ctx.fillStyle = gi === selGarden ? '#ffd54f' : 'rgba(200,216,245,0.55)';
     ctx.font = 'bold 14px Verdana, sans-serif';
-    ctx.fillText('press ' + (gi + 1), x + cardW / 2, y0 + 306);
+    ctx.fillText('press ' + (gi + 1), x + cardW / 2, y0 + 276);
     buttons.push({ id: 'garden-' + gi, x, y: y0, w: cardW, h: cardH });
   });
 
-  const chipW = 252, chipH = 64, chipGap = 16;
-  const cx0 = (LAYOUT.width - (chipW * 4 + chipGap * 3)) / 2, cy0 = y0 + cardH + 30;
+  const chipW = 228, chipH = 58, chipGap = 12;
+  const cx0 = (LAYOUT.width - (chipW * MODES.length + chipGap * (MODES.length - 1))) / 2, cy0 = y0 + cardH + 24;
   MODES.forEach((mode, mi) => {
     const x = cx0 + mi * (chipW + chipGap);
     ctx.fillStyle = mi === selMode ? 'rgba(255,213,79,0.20)' : 'rgba(13,22,48,0.95)';
@@ -404,10 +415,28 @@ export function drawSelect(ctx, gardens, previews, selGarden, selMode, t) {
     buttons.push({ id: 'mode-' + mi, x, y: cy0, w: chipW, h: chipH });
   });
 
+  // Campaign path: 25 seeded levels, lit as far as the bee has flown.
+  const dotY = cy0 + chipH + 52;
+  ctx.fillStyle = '#ffe9a3';
+  ctx.font = 'bold 16px Georgia, serif';
+  ctx.fillText('Campaign — 25 seeded levels to dawn', LAYOUT.width / 2, dotY - 26);
+  const dotGap = 40, dotX0 = LAYOUT.width / 2 - (CAMPAIGN_LEVELS - 1) * dotGap / 2;
+  for (let level = 0; level < CAMPAIGN_LEVELS; level++) {
+    const dx = dotX0 + level * dotGap;
+    const unlocked = level < campaignUnlocked;
+    ctx.fillStyle = unlocked ? '#ffd54f' : 'rgba(120,140,180,0.35)';
+    ctx.beginPath(); ctx.arc(dx, dotY, level === CAMPAIGN_LEVELS - 1 ? 13 : 10, 0, 7); ctx.fill();
+    ctx.fillStyle = unlocked ? '#3a2a12' : 'rgba(220,232,255,0.7)';
+    ctx.font = 'bold 11px Verdana, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(level + 1), dx, dotY + 0.5);
+    ctx.textBaseline = 'alphabetic';
+    if (unlocked) buttons.push({ id: 'level-' + level, x: dx - 16, y: dotY - 16, w: 32, h: 32 });
+  }
   ctx.fillStyle = 'rgba(200,216,245,0.85)';
   ctx.font = '15px Verdana, sans-serif';
-  ctx.fillText('Click a garden to fly · Tab changes mode · Esc goes back',
-    LAYOUT.width / 2, cy0 + chipH + 42);
+  ctx.fillText('Click a garden or campaign level to fly · Tab changes mode · Esc goes back',
+    LAYOUT.width / 2, dotY + 44);
   ctx.textAlign = 'left';
   return buttons;
 }

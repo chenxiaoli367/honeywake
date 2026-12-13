@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-maze-game-20261212-1200/chenxiaoli367/honeywake/rank.svg)](https://make.fun/bounty/best-maze-game-20261212-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
 [![reward](https://make.fun/badge/best-maze-game-20261212-1200/chenxiaoli367/honeywake/reward.svg)](https://make.fun/bounty/best-maze-game-20261212-1200?utm_source=github&utm_medium=readme&utm_campaign=best-maze-game-20261212-1200)
 
-A moonlit hedge maze: guide the bee through five night gardens, gather every
+A moonlit hedge maze: guide the bee through six gardens, five moonlit and one at dawn, gather every
 glowing daisy's pollen, fetch the moon key to open the vine gate sealing
 one daisy, dodge the warden wasps patrolling their beats, follow your
 golden thread, and fly home to the hive marked EXIT before moonset. Race
@@ -16,7 +16,7 @@ map fills as you explore, and your honey efficiency earns an S, A, B or C.
 
 | Highlight | Detail |
 |---|---|
-| Gardens × modes | 5 seeded gardens (13×9 → 25×17) × Journey / Sprint ghost race / Mist / Daily |
+| Gardens × modes | 6 seeded gardens (13×9 → 25×17, night into dawn) × Journey / Sprint ghost race / Mist / Daily / 25-level Campaign |
 | Mechanisms | moon key + vine gate, warden wasps, jump rings, hints, nectar combos, S/A/B/C rating |
 | Camera | full-map view and a follow-camera close-up (V), EXIT arrow + filling flight map |
 | Solver | key-point BFS + subset DP, exact with gate; 2.9×–12.1× vs full-state BFS (`tools/bench.mjs`) |
@@ -38,17 +38,18 @@ node serve.ts   # then open http://localhost:8080
 | SPACE on a violet ring | Jump to its partner ring (1 step) |
 | H | Hint: next 7 steps of the optimal route (3 per run) |
 | P / Esc | Pause · R restart · M mute |
-| G | Garden & mode select (five gardens, four modes, live previews) |
+| G | Garden & mode select (six gardens, five modes, campaign path, live previews) |
 | V | Follow-camera close-up / full map |
 | 1–4 | Journey / Sprint / Mist / Daily |
 | C | Copy a seed link to this exact garden |
 
 ## The gardens and modes
 
-Five gardens grow wider and gain a flower as the night deepens — Dewdrop
-Lane 13×9, Clover Bend 16×11, Violet Hollow 19×13, Ember Grove 22×15,
-Midnight Vale 25×17 — each with its own palette and signature plant.
-Journey strings them together; Sprint races a translucent ghost bee flying
+Six gardens grow wider as the night deepens, then break into dawn —
+Dewdrop Lane 13×9, Clover Bend 16×11, Violet Hollow 19×13, Ember Grove
+22×15, Midnight Vale 25×17, Dawnbreak Meadow 24×16 — each with its own
+palette and signature plant. Journey strings them together; Campaign is
+25 seeded levels that grow and cycle the palettes, ending at dawn; Sprint races a translucent ghost bee flying
 the optimal route; Mist hides the garden beyond your glow while explored
 corridors linger; Daily derives the seed from the UTC date so everyone
 shares one maze. A vine gate seals one daisy in every garden; the moon key

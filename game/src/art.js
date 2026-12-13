@@ -72,17 +72,19 @@ export function renderStaticLayer(run, geo) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, LAYOUT.width, LAYOUT.height);
 
-  // Stars and a crescent moon watching over the hedge tops.
-  for (let i = 0; i < 160; i++) {
+  // Stars and a crescent moon watching over the hedge tops — or, in the
+  // dawn garden, a rising sun and no stars at all.
+  for (let i = 0; i < (garden.dawn ? 0 : 160); i++) {
     ctx.fillStyle = `rgba(255,246,214,${rng.range(0.15, 0.8)})`;
     const r = rng.range(0.6, 1.9);
     ctx.beginPath();
     ctx.arc(rng.range(0, LAYOUT.width), rng.range(0, LAYOUT.height), r, 0, 7);
     ctx.fill();
   }
-  drawGlow(ctx, 86, 74, 90, 'rgba(255,238,180,0.55)');
-  ctx.fillStyle = '#f7ead0';
-  ctx.beginPath(); ctx.arc(86, 74, 28, 0, 7); ctx.fill();
+  drawGlow(ctx, 86, 74, garden.dawn ? 150 : 90,
+    garden.dawn ? 'rgba(255,180,80,0.85)' : 'rgba(255,238,180,0.55)');
+  ctx.fillStyle = garden.dawn ? '#fff3c4' : '#f7ead0';
+  ctx.beginPath(); ctx.arc(86, 74, garden.dawn ? 38 : 28, 0, 7); ctx.fill();
   ctx.fillStyle = 'rgba(210,190,150,0.55)';
   for (const [cx, cy, cr] of [[76, 66, 6], [96, 84, 4.5], [88, 58, 3.5]]) {
     ctx.beginPath(); ctx.arc(cx, cy, cr, 0, 7); ctx.fill();
@@ -255,6 +257,16 @@ function drawPlant(ctx, plant, x, y, cell, pal, rng) {
     }
     ctx.fillStyle = '#ffd54f';
     ctx.beginPath(); ctx.arc(x, y, s * 0.42, 0, 7); ctx.fill();
+  } else if (plant === 'dawnflower') {
+    ctx.fillStyle = '#ff8a5c';
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.ellipse(x + Math.cos(a) * s * 0.75, y + Math.sin(a) * s * 0.75, s * 0.66, s * 0.4, a, 0, 7);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffe082';
+    ctx.beginPath(); ctx.arc(x, y, s * 0.45, 0, 7); ctx.fill();
   } else if (plant === 'ember') {
     drawGlow(ctx, x, y, s * 2.6, 'rgba(255,140,60,0.8)');
     ctx.fillStyle = '#ffb26b';

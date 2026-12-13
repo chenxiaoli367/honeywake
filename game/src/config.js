@@ -38,13 +38,21 @@ export const GARDENS = [
     palette: { sky: '#0a1030', deep: '#05071c', floorA: '#1b2340', floorB: '#161d36',
       hedge: '#274a44', hedgeHi: '#478a76', hedgeLo: '#122e28', accent: '#ffe9a3' },
   },
+  {
+    // The dawn garden: after five moonlit gardens, first light. Bright on
+    // purpose — the one sunlit maze in a field of lanterns.
+    id: 'dawnbreak', name: 'Dawnbreak Meadow', blurb: 'first light after the long night', cols: 24, rows: 16, flowers: 5, nectar: 7,
+    plant: 'dawnflower', braid: 0.15, dawn: true,
+    palette: { sky: '#ffd9a0', deep: '#ffb37a', floorA: '#8fce6e', floorB: '#7cc25e',
+      hedge: '#2e7d46', hedgeHi: '#57b96e', hedgeLo: '#1d5c30', accent: '#ff7a59' },
+  },
 ];
 
 // The four ways to play. `garden` picks a starting garden index, `fog` turns
 // on the mist, `ghost` races a translucent bee along the optimal route, and
 // `daily` derives the seed from the UTC date so everyone shares one maze.
 export const MODES = [
-  { id: 'journey', name: 'Journey', blurb: 'Five gardens, one moonlit night',
+  { id: 'journey', name: 'Journey', blurb: 'Six gardens, night into dawn',
     garden: 0, fog: 0, ghost: false, daily: false, sequential: true },
   { id: 'sprint', name: 'Sprint', blurb: 'Race the ghost bee home',
     garden: 2, fog: 0, ghost: true, daily: false, sequential: false },
@@ -52,7 +60,25 @@ export const MODES = [
     garden: 2, fog: 4.1, ghost: false, daily: false, sequential: false },
   { id: 'daily', name: 'Daily', blurb: 'One shared maze, fresh each UTC day',
     garden: 3, fog: 0, ghost: false, daily: true, sequential: false },
+  { id: 'campaign', name: 'Campaign', blurb: '25 seeded levels, dawn at the end',
+    garden: 0, fog: 0, ghost: false, daily: false, sequential: false, campaign: true },
 ];
+
+// The 25-level campaign: level n is a seeded garden that grows with n,
+// cycling the six palettes and ending at Dawnbreak. Every level is a real
+// generated maze (seed `campaign-n`), playable in any order from select.
+export const CAMPAIGN_LEVELS = 25;
+export function campaignGarden(level) {
+  const base = GARDENS[level % GARDENS.length];
+  const grow = Math.floor(level / GARDENS.length);
+  return {
+    ...base,
+    name: 'Level ' + (level + 1) + ' · ' + base.name,
+    cols: Math.min(28, base.cols + grow * 2),
+    rows: Math.min(19, base.rows + grow),
+    flowers: Math.min(6, base.flowers + (grow > 1 ? 1 : 0)),
+  };
+}
 
 // Run rules shared by every mode.
 export const RULES = {

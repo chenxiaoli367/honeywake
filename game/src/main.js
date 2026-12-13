@@ -2,7 +2,7 @@
 // turns input intents into steps, drains run events into sound and
 // particles, and stages deterministic screenshot scenes via ?shot=.
 
-import { GARDENS, MODES, LAYOUT } from './config.js';
+import { GARDENS, MODES, LAYOUT, CAMPAIGN_LEVELS, campaignGarden } from './config.js';
 import { sceneGeometry, renderStaticLayer, drawGarden, cellCenter, pixelToCell } from './art.js';
 import { drawPanel, drawOverlay, drawSelect } from './hud.js';
 import { createAudio } from './audio.js';
@@ -21,6 +21,9 @@ const audio = createAudio();
 let screen = 'title'; // title | play | select (pause/win/lose read from run.phase)
 let selGarden = 3, selMode = 0;
 let zoomOn = false; // follow camera close-up (V)
+let campaignLevel = 0;
+let campaignUnlocked = Math.min(CAMPAIGN_LEVELS,
+  Number(localStorage.getItem('honeywake-campaign') ?? 1) || 1);
 const previews = GARDENS.map((g) => buildMaze(g, 'honey-2026'));
 let run, geo, staticLayer, buttons = [];
 let beePixel = { x: 0, y: 0 };
@@ -115,7 +118,27 @@ function flyTo(cell, now) {
   walkAt = now;
 }
 
+function startCampaign(level) {
+  campaignLevel = Math.max(0, Math.min(CAMPAIGN_LEVELS - 1, level));
+  const mode = MODES.find((m) => m.id === 'campaign');
+  run = newRun(campaignGarden(campaignLevel), mode, 'campaign-' + campaignLevel);
+  geo = sceneGeometry(run.maze);
+  staticLayer = renderStaticLayer(run, geo);
+  beePixel = cellCenter(geo, run.maze, run.bee);
+  walkQueue = [];
+  particles = [];
+  toast = null;
+  screen = 'play';
+}
+
 function nextAfterWin() {
+  if (run.mode.campaign) {
+    campaignUnlocked = Math.max(campaignUnlocked,
+      Math.min(CAMPAIGN_LEVELS, campaignLevel + 2));
+    localStorage.setItem('honeywake-campaign', String(campaignUnlocked));
+    startCampaign(campaignLevel + 1);
+    return;
+  }
   if (run.mode.sequential) {
     const idx = GARDENS.indexOf(run.garden);
     if (idx + 1 < GARDENS.length) {
@@ -186,6 +209,7 @@ const input = createInput(canvas, {
         startRun(MODES[selMode].id, selGarden);
         screen = 'play';
       } else if (hit.id.startsWith('mode-')) selMode = Number(hit.id.slice(5));
+      else if (hit.id.startsWith('level-')) startCampaign(Number(hit.id.slice(6)));
       return;
     }
     if (screen === 'title') { screen = 'play'; return; }
@@ -285,7 +309,7 @@ function frame(now) {
       : 'Enter — fly a new garden',
   };
   if (screen === 'select') {
-    buttons = drawSelect(ctx, GARDENS, previews, selGarden, selMode, t);
+    buttons = drawSelect(ctx, GARDENS, previews, selGarden, selMode, t, campaignUnlocked);
     if (!shot) requestAnimationFrame(frame);
     return;
   }
@@ -367,7 +391,7 @@ function stageShot(name) {
     run.wardens.forEach((w) => { w.at = Math.floor(w.path.length / 2); });
   };
   if (name === 'cover') {
-    startRun('journey', 3, 'honey-7');
+    startRun('journey', 5, 'honey-555');
     calmWardens();
     exploreTo(0.44, 96);
     calmWardens();

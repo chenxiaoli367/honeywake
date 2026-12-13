@@ -262,3 +262,16 @@ test('warden beats are corridors; a sting knocks the bee back on-thread', () => 
     assert.notEqual(run.bee, before);
   }
 });
+
+test('all 25 campaign levels generate and solve', async () => {
+  const { CAMPAIGN_LEVELS, campaignGarden } = await import('../game/src/config.js');
+  assert.equal(CAMPAIGN_LEVELS, 25);
+  for (let level = 0; level < CAMPAIGN_LEVELS; level++) {
+    const garden = campaignGarden(level);
+    const maze = buildMaze(garden, 'campaign-' + level);
+    const targets = maze.key >= 0 ? [...maze.flowers, maze.key] : maze.flowers;
+    const route = optimalRoute(maze, maze.start, targets);
+    assert.ok(Number.isFinite(route.steps), `campaign level ${level + 1} unsolvable`);
+    assert.equal(route.path[route.path.length - 1], maze.exit);
+  }
+});
