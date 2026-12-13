@@ -394,9 +394,25 @@ function stageShot(name) {
     startRun('journey', 5, 'honey-555');
     calmWardens();
     exploreTo(0.44, 96);
+    // Then fly to the moon key for real: the cover is the climax moment,
+    // gate open, banner up — exactly what the game shows a player then.
+    if (!run.hasKey && run.maze.key >= 0) {
+      const { parent } = bfs(run.maze, run.bee, run.maze.exit, run.maze.gate);
+      const path = pathFrom(parent, run.bee, run.maze.key);
+      let now = frozenNow - 8000;
+      if (path) for (let i = 1; i < path.length; i++) {
+        const a = cellXY(run.maze, path[i - 1]);
+        const b = cellXY(run.maze, path[i]);
+        if (isRingHop(path[i - 1], path[i])) jump(run, now);
+        else step(run, b.x > a.x ? 'right' : b.x < a.x ? 'left' : b.y > a.y ? 'down' : 'up', now);
+        now += 350;
+      }
+      beePixel = cellCenter(geo, run.maze, run.bee);
+    }
     calmWardens();
     useHint(run, frozenNow);
     run.events.length = 0;
+    toast = { text: 'Moon key found — the vine gate is open!', until: frozenNow + 3000 };
   } else if (name === 'mist') {
     startRun('mist', 0, 'honey-2026');
     calmWardens();

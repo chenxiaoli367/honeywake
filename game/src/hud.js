@@ -23,7 +23,7 @@ function paceText(run) {
     const grade = RULES.ratingBands.find((b) => eff >= b.at).grade;
     paceCache = { key, text: eff >= 0.55
       ? 'pace: ' + grade + ' (' + Math.round(eff * 100) + '% honey)'
-      : 'exploring every corridor' };
+      : 'exploring' };
   }
   return paceCache.text;
 }
@@ -159,7 +159,10 @@ export function drawPanel(ctx, run, t, ui) {
     : 'Gather daisies — mind the wardens', colA, objectiveY);
   ctx.fillStyle = 'rgba(220,232,255,0.85)';
   ctx.font = '15px Verdana, sans-serif';
-  ctx.fillText('Nectar ×' + run.nectarTaken.size + '   ·   ' + paceText(run), colA, objectiveY + 26);
+  const objectiveTotal = run.maze.flowers.length + (run.maze.key >= 0 ? 1 : 0);
+  const objectiveDone = pollenCount(run) + (run.maze.key >= 0 && run.hasKey ? 1 : 0);
+  ctx.fillText('Nectar ×' + run.nectarTaken.size + ' · ' + paceText(run)
+    + ' · ' + Math.round(objectiveDone / objectiveTotal * 100) + '% done', colA, objectiveY + 26);
   if (!run.mode.ghost) {
     // Mechanism legend: every system in the garden, state included.
     const legend = [
