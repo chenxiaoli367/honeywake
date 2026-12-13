@@ -21,7 +21,7 @@ export function isoGeometry(maze) {
   // elevation): sqrt(3):1 diamonds, z straight up. Tile width scales
   // with garden size so the footprint fills the frame at any size.
   const sum = maze.cols + maze.rows;
-  const tw = Math.min(72,
+  const tw = 0.86 * Math.min(72,
     2 * (LAYOUT.mazeW - 44) / sum,
     2 * Math.sqrt(3) * (LAYOUT.mazeH - 150) / sum);
   const th = tw / Math.sqrt(3);
@@ -29,7 +29,7 @@ export function isoGeometry(maze) {
   return {
     tw, th, zu, wallH: 1.05 * zu, cell: tw,
     ox: LAYOUT.mazeX + LAYOUT.mazeW / 2 - (maze.cols - maze.rows) * tw / 4 - 30,
-    oy: LAYOUT.mazeY + LAYOUT.mazeH / 2 - sum * th / 4 + 26,
+    oy: LAYOUT.mazeY + LAYOUT.mazeH / 2 - sum * th / 4 + 44,
   };
 }
 
@@ -176,16 +176,6 @@ function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
         ctx.fill();
       }
     }
-  }
-  // Unified Blender hedge model sprite along the wall.
-  if (SPRITES.hedge) {
-    const mx = (A.x + B.x + A2.x + B2.x) / 4;
-    const my = (A.y + B.y + A2.y + B2.y) / 4;
-    const w = g.tw * 0.78, hh = w * 0.82;
-    ctx.save();
-    if (B.y < A.y) { ctx.translate(mx, 0); ctx.scale(-1, 1); ctx.translate(-mx, 0); }
-    ctx.drawImage(SPRITES.hedge, mx - w / 2, my - hh + g.th * 0.32, w, hh);
-    ctx.restore();
   }
   // Rim light along the sun-facing top edge.
   ctx.strokeStyle = 'rgba(255,246,200,0.55)';
