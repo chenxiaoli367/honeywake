@@ -18,7 +18,7 @@ map fills as you explore, and your honey efficiency earns an S, A, B or C.
 |---|---|
 | Gardens × modes | 6 seeded gardens (13×9 → 25×17, night into dawn) × Journey / Sprint ghost race / Mist / Daily / 25-level Campaign |
 | Mechanisms | moon key + vine gate, warden wasps, jump rings, hints, nectar combos, S/A/B/C rating |
-| Camera | full-map view and a follow-camera close-up (V), EXIT arrow + filling flight map |
+| Camera | isometric 3D renderer (T toggles top-down), follow-camera close-up (V), EXIT arrow + filling flight map |
 | Solver | key-point BFS + subset DP, exact with gate; 2.9×–12.1× vs full-state BFS (`tools/bench.mjs`) |
 | Tests | 15 dependency-free property tests, oracle-checked (`INVARIANTS.md`) |
 | Rendering | supersampled static layer, glow sprites, no per-frame `shadowBlur`, no assets, no network |
@@ -40,6 +40,7 @@ node serve.ts   # then open http://localhost:8080
 | P / Esc | Pause · R restart · M mute |
 | G | Garden & mode select (six gardens, five modes, campaign path, live previews) |
 | V | Follow-camera close-up / full map |
+| T | Isometric 3D view / top-down view |
 | 1–4 | Journey / Sprint / Mist / Daily |
 | C | Copy a seed link to this exact garden |
 

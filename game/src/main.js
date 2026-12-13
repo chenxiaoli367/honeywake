@@ -5,6 +5,7 @@
 import { GARDENS, MODES, LAYOUT, CAMPAIGN_LEVELS, campaignGarden } from './config.js';
 import { sceneGeometry, renderStaticLayer, drawGarden, cellCenter, pixelToCell } from './art.js';
 import { drawPanel, drawOverlay, drawSelect } from './hud.js';
+import { drawIso, loadSprites } from './iso.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
 import { bfs, pathFrom, cellXY, openNeighbours, buildMaze } from './maze.js';
@@ -21,6 +22,7 @@ const audio = createAudio();
 let screen = 'title'; // title | play | select (pause/win/lose read from run.phase)
 let selGarden = 3, selMode = 0;
 let zoomOn = false; // follow camera close-up (V)
+let isoOn = true; // isometric 3D renderer (T toggles top-down)
 let campaignLevel = 0;
 let campaignUnlocked = Math.min(CAMPAIGN_LEVELS,
   Number(localStorage.getItem('honeywake-campaign') ?? 1) || 1);
@@ -182,6 +184,7 @@ const input = createInput(canvas, {
   },
   mute: () => audio.toggleMute(),
   zoom: () => { zoomOn = !zoomOn; },
+  iso: () => { isoOn = !isoOn; },
   modeKey: (n) => {
     if (screen === 'select') {
       if (GARDENS[n - 1]) {
@@ -297,8 +300,16 @@ function frame(now) {
   const view = zoomOn
     ? { zoom: Math.min(2.25, Math.max(1.3, 108 / geo.cell)),
         focusX: beePixel.x, focusY: beePixel.y } : null;
-  drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles, view);
-  if (view) drawExitArrow(view);
+  if (isoOn && screen !== 'select') {
+    const beeCell = {
+      x: (beePixel.x - geo.ox) / geo.cell - 0.5,
+      y: (beePixel.y - geo.oy) / geo.cell - 0.5,
+    };
+    drawIso(ctx, run, t, beeCell);
+  } else {
+    drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles, view);
+    if (view) drawExitArrow(view);
+  }
   const ui = {
     now: clock,
     zoom: zoomOn,
@@ -414,12 +425,14 @@ function stageShot(name) {
     run.events.length = 0;
     toast = { text: 'Moon key found — the vine gate is open!', until: frozenNow + 3000 };
   } else if (name === 'mist') {
+    isoOn = false; // close-up top-down reads better at collage size
     startRun('mist', 0, 'honey-2026');
     calmWardens();
     walkShare(0.60, 44);
     calmWardens();
     zoomOn = true; // close-up in the mist: bee and warden face to face
   } else if (name === 'sprint') {
+    isoOn = false;
     startRun('sprint', 2, 'honey-555');
     calmWardens();
     walkShare(0.50, 24);
@@ -442,10 +455,13 @@ function stageShot(name) {
 }
 
 if (shot) {
-  stageShot(shot);
-  frame(frozenNow);
-  window.__honeywakeReady = true;
+  loadSprites().then(() => {
+    stageShot(shot);
+    frame(frozenNow);
+    window.__honeywakeReady = true;
+  });
 } else {
+  loadSprites();
   startRun(params.get('mode') ?? 'journey',
     params.has('garden') ? Number(params.get('garden')) : undefined,
     params.get('seed') ?? undefined);

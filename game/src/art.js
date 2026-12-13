@@ -46,7 +46,7 @@ function glowSprite(colour) {
   }
   return glowCache.get(colour);
 }
-function drawGlow(ctx, x, y, radius, colour, alpha = 1) {
+export function drawGlow(ctx, x, y, radius, colour, alpha = 1) {
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.globalCompositeOperation = 'lighter';
@@ -285,7 +285,7 @@ export function roundRect(ctx, x, y, w, h, r) {
 }
 
 /** A glowing daisy whose pollen the bee must gather; dim once picked. */
-function drawFlower(ctx, x, y, cell, t, picked, accent) {
+export function drawFlower(ctx, x, y, cell, t, picked, accent) {
   const sway = Math.sin(t * 1.6 + x * 0.05) * cell * 0.03;
   ctx.strokeStyle = '#3f7d4a';
   ctx.lineWidth = Math.max(2, cell * 0.05);
@@ -315,7 +315,7 @@ function drawFlower(ctx, x, y, cell, t, picked, accent) {
 }
 
 /** The hive at the exit: breathing ring, EXIT sign, locked until pollen. */
-function drawHive(ctx, x, y, cell, t, open) {
+export function drawHive(ctx, x, y, cell, t, open) {
   const pulse = 1 + Math.sin(t * 2.6) * 0.07;
   drawGlow(ctx, x, y, cell * 1.45 * pulse,
     open ? 'rgba(255,190,60,0.95)' : 'rgba(255,190,60,0.55)');
@@ -492,7 +492,7 @@ function drawMist(ctx, run, geo, beeXY, t) {
 }
 
 /** The moon key: a glowing crescent key, labelled so its job is obvious. */
-function drawKey(ctx, x, y, cell, t) {
+export function drawKey(ctx, x, y, cell, t) {
   const bob = Math.sin(t * 2.8) * cell * 0.05;
   drawGlow(ctx, x, y + bob, cell * 0.95, 'rgba(190,225,255,0.9)');
   ctx.save();
@@ -516,7 +516,7 @@ function drawKey(ctx, x, y, cell, t) {
 }
 
 /** The vine gate: a leafy arch with a golden padlock, or parted when open. */
-function drawGate(ctx, x, y, cell, t, open) {
+export function drawGate(ctx, x, y, cell, t, open) {
   drawGlow(ctx, x, y, cell * 0.8, open ? 'rgba(160,255,190,0.5)' : 'rgba(120,220,150,0.65)');
   ctx.strokeStyle = '#2e7d46';
   ctx.lineWidth = Math.max(4, cell * 0.13);
@@ -552,7 +552,7 @@ function drawGate(ctx, x, y, cell, t, open) {
 }
 
 /** A warden wasp on her beat: orange, striped, stinger out, clearly trouble. */
-function drawWarden(ctx, x, y, cell, t) {
+export function drawWarden(ctx, x, y, cell, t) {
   const s = cell * 0.96;
   drawGlow(ctx, x, y, cell * 0.8, 'rgba(255,120,60,0.55)');
   ctx.save();

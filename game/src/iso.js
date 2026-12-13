@@ -1,0 +1,266 @@
+// Isometric 3D renderer: the maze as a real projected scene.
+//
+// Grid coordinates (gx, gy) project to screen with the classic 2:1
+// isometric transform. Hedge walls are extruded boxes with three lit
+// faces (top, south-west, south-east), floors are diamonds, and every
+// drawable is depth-sorted by (gx + gy) so nearer hedges occlude what
+// stands behind them. Entities are billboards standing on the floor
+// with ground shadows. The top-down renderer in art.js remains one
+// keypress away (T); the flight map in the panel stays top-down so
+// routes remain readable in either view.
+
+import { LAYOUT } from './config.js';
+import { cellXY } from './maze.js';
+const WALL = { N: 1, E: 2, S: 4, W: 8 }; // maze.js DIRS wall bits
+import { pollenCount, pollenDone } from './state.js';
+import { drawBee, drawWarden, drawHive, drawFlower, drawKey, drawGate, drawGlow } from './art.js';
+
+/** Projection parameters fitting the whole maze into the garden area. */
+export function isoGeometry(maze) {
+  // True isometric projection (45 degree azimuth, 35.264 degree
+  // elevation): sqrt(3):1 diamonds, z straight up. Tile width scales
+  // with garden size so the footprint fills the frame at any size.
+  const sum = maze.cols + maze.rows;
+  const tw = Math.min(72,
+    2 * (LAYOUT.mazeW - 44) / sum,
+    2 * Math.sqrt(3) * (LAYOUT.mazeH - 150) / sum);
+  const th = tw / Math.sqrt(3);
+  const zu = tw / Math.sqrt(6); // one world unit of height, in pixels
+  return {
+    tw, th, zu, wallH: 0.82 * zu, cell: tw,
+    ox: LAYOUT.mazeX + LAYOUT.mazeW / 2 - (maze.cols - maze.rows) * tw / 4 - 30,
+    oy: LAYOUT.mazeY + LAYOUT.mazeH / 2 - sum * th / 4 + 26,
+  };
+}
+
+// Blender-rendered entity billboards (tools/blender-sprites.py).
+// Canvas painters remain the fallback until an image has loaded.
+export const SPRITES = {};
+export function loadSprites() {
+  return Promise.all(['bee', 'warden', 'hive', 'flower', 'key', 'gate'].map((name) =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => { SPRITES[name] = img; resolve(); };
+      img.onerror = () => resolve();
+      img.src = 'sprites/' + name + '.png';
+    })));
+}
+function sprite(ctx, name, x, y, size) {
+  const img = SPRITES[name];
+  if (!img) return false;
+  ctx.drawImage(img, x - size / 2, y - size * 0.72, size, size);
+  return true;
+}
+
+const proj = (g, gx, gy) => ({
+  x: g.ox + (gx - gy) * g.tw / 2,
+  y: g.oy + (gx + gy) * g.th / 2,
+});
+
+function poly(ctx, points, fill) {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.closePath();
+  ctx.fill();
+}
+
+const lift = (p, h) => ({ x: p.x, y: p.y - h });
+
+/**
+ * One hedge wall as an extruded box along a grid edge. `a` and `b` are
+ * the edge endpoints in grid space; the box is thickened toward the
+ * cell it belongs to (nx, ny is that inward normal, in grid units).
+ * Light comes from the upper left: top brightest, south-east face
+ * mid, south-west face darkest.
+ */
+function drawWallBox(ctx, g, pal, a, b, nx, ny) {
+  const t = 0.17; // wall thickness in grid units
+  const a2 = { gx: a.gx + nx * t, gy: a.gy + ny * t };
+  const b2 = { gx: b.gx + nx * t, gy: b.gy + ny * t };
+  const A = proj(g, a.gx, a.gy), B = proj(g, b.gx, b.gy);
+  const A2 = proj(g, a2.gx, a2.gy), B2 = proj(g, b2.gx, b2.gy);
+  const h = g.wallH;
+  // Side faces first, then the lit top.
+  poly(ctx, [A, B, lift(B, h), lift(A, h)], pal.hedgeLo);
+  poly(ctx, [B, B2, lift(B2, h), lift(B, h)], pal.hedge);
+  poly(ctx, [A2, A, lift(A, h), lift(A2, h)], pal.hedge);
+  poly(ctx, [lift(A, h), lift(B, h), lift(B2, h), lift(A2, h)], pal.hedgeHi);
+}
+
+function groundShadow(ctx, x, y, r) {
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(x, y, r, r * 0.42, 0, 0, 7);
+  ctx.fill();
+}
+
+/**
+ * Draw the whole garden in isometric 3D. `beeCell` is the bee's
+ * fractional grid position for smooth flight between cells.
+ */
+export function drawIso(ctx, run, t, beeCell) {
+  const { maze, garden } = run;
+  const pal = garden.palette;
+  const g = isoGeometry(maze);
+
+  // Sky and ground apron.
+  const sky = ctx.createLinearGradient(0, 0, 0, LAYOUT.height);
+  sky.addColorStop(0, pal.sky);
+  sky.addColorStop(1, pal.deep);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, LAYOUT.panelX, LAYOUT.height);
+  drawGlow(ctx, 110, 92, garden.dawn ? 170 : 110,
+    garden.dawn ? 'rgba(255,180,80,0.85)' : 'rgba(255,238,180,0.5)');
+  ctx.fillStyle = garden.dawn ? '#fff3c4' : '#f7ead0';
+  ctx.beginPath(); ctx.arc(110, 92, garden.dawn ? 40 : 30, 0, 7); ctx.fill();
+
+  const drawables = [];
+  const add = (depth, fn) => drawables.push({ depth, fn });
+
+  // Floors, with explored cells lit and the golden thread on top.
+  for (let y = 0; y < maze.rows; y++) {
+    for (let x = 0; x < maze.cols; x++) {
+      const cell = y * maze.cols + x;
+      add(x + y, () => {
+        const tile = [proj(g, x, y), proj(g, x + 1, y),
+          proj(g, x + 1, y + 1), proj(g, x, y + 1)];
+        poly(ctx, tile, (x + y) % 2 ? pal.floorA : pal.floorB);
+        if (run.visited.has(cell)) poly(ctx, tile, 'rgba(255,214,120,0.16)');
+      });
+    }
+  }
+
+  // Hedge walls as boxes. North/west edges belong to their cell;
+  // the far south/east boundary is drawn from the last row/column.
+  for (let y = 0; y < maze.rows; y++) {
+    for (let x = 0; x < maze.cols; x++) {
+      const walls = maze.walls[y * maze.cols + x];
+      if (walls & WALL.N) {
+        add(x + y + 0.01, () => drawWallBox(ctx, g, pal,
+          { gx: x, gy: y }, { gx: x + 1, gy: y }, 0, 1));
+      }
+      if (walls & WALL.W) {
+        add(x + y + 0.01, () => drawWallBox(ctx, g, pal,
+          { gx: x, gy: y }, { gx: x, gy: y + 1 }, 1, 0));
+      }
+      if (y === maze.rows - 1 && (walls & WALL.S)) {
+        add(x + y + 1.01, () => drawWallBox(ctx, g, pal,
+          { gx: x, gy: y + 1 }, { gx: x + 1, gy: y + 1 }, 0, -1));
+      }
+      if (x === maze.cols - 1 && (walls & WALL.E)) {
+        add(x + y + 1.01, () => drawWallBox(ctx, g, pal,
+          { gx: x + 1, gy: y }, { gx: x + 1, gy: y + 1 }, -1, 0));
+      }
+    }
+  }
+
+  const entity = (cell, draw) => {
+    const { x, y } = cellXY(maze, cell);
+    add(x + y + 0.55, () => {
+      const c = proj(g, x + 0.5, y + 0.5);
+      groundShadow(ctx, c.x, c.y + g.th * 0.18, g.tw * 0.30);
+      draw(c.x, c.y - g.wallH * 0.55);
+    });
+  };
+
+  maze.flowers.forEach((cell, i) => entity(cell, (x, y) => {
+    const picked = (run.pollenMask & (1 << i)) !== 0;
+    ctx.globalAlpha = picked ? 0.35 : 1;
+    if (!sprite(ctx, 'flower', x, y + Math.sin(t * 1.6 + cell) * 2, g.tw * 1.25)) {
+      drawFlower(ctx, x, y, g.tw * 0.9, t, picked, pal.accent);
+    }
+    ctx.globalAlpha = 1;
+  }));
+  if (maze.key >= 0 && !run.hasKey) {
+    entity(maze.key, (x, y) => {
+      if (!sprite(ctx, 'key', x, y + Math.sin(t * 2.8) * 3, g.tw * 1.15)) {
+        drawKey(ctx, x, y, g.tw * 0.9, t);
+      }
+    });
+  }
+  if (maze.gate >= 0) {
+    entity(maze.gate, (x, y) => {
+      ctx.globalAlpha = run.hasKey ? 0.45 : 1;
+      if (!sprite(ctx, 'gate', x, y, g.tw * 1.35)) {
+        drawGate(ctx, x, y, g.tw * 0.9, t, run.hasKey);
+      }
+      ctx.globalAlpha = 1;
+    });
+  }
+  for (const w of run.wardens) {
+    entity(w.cell ?? w.path[w.at], (x, y) => {
+      if (!sprite(ctx, 'warden', x, y + Math.sin(t * 6 + x) * 2, g.tw * 1.3)) {
+        drawWarden(ctx, x, y, g.tw * 0.95, t, w.kind);
+      }
+      ctx.fillStyle = '#ffb37a';
+      ctx.font = `bold ${Math.max(10, g.tw * 0.24)}px Verdana, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(w.kind === 'hunter' ? 'HUNTER' : 'WARDEN', x, y - g.tw * 0.72);
+      ctx.textAlign = 'left';
+    });
+  }
+  entity(maze.exit, (x, y) => {
+    if (!sprite(ctx, 'hive', x, y, g.tw * 1.45)) {
+      drawHive(ctx, x, y, g.tw * 1.05, t, pollenDone(run));
+    }
+    ctx.fillStyle = '#ffd54f';
+    ctx.font = `bold ${Math.max(11, g.tw * 0.26)}px Verdana, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('EXIT', x, y - g.tw * 0.86);
+    ctx.textAlign = 'left';
+  });
+
+  if (run.mode.ghost && run.startedAt !== null) {
+    const idx = Math.min(run.optimalPath.length - 1, Math.floor(run.ghostAt));
+    entity(run.optimalPath[idx], (x, y) =>
+      drawBee(ctx, x, y, g.tw * 0.95, t, 1, 0, true));
+  }
+
+  // The bee herself, at her fractional position, bobbing over her shadow.
+  add(beeCell.x + beeCell.y + 0.6, () => {
+    const c = proj(g, beeCell.x + 0.5, beeCell.y + 0.5);
+    groundShadow(ctx, c.x, c.y + g.th * 0.18, g.tw * 0.32);
+    const by = c.y - g.wallH * 0.62 + Math.sin(t * 5.2) * 2.5;
+    if (!sprite(ctx, 'bee', c.x, by, g.tw * 1.35)) {
+      drawBee(ctx, c.x, by, g.tw * 1.05, t, run.facing, pollenCount(run));
+    }
+  });
+
+  drawables.sort((a, b) => a.depth - b.depth);
+  for (const d of drawables) d.fn();
+
+  // Golden thread across the floors, recent stretch bright.
+  const thread = run.route.slice(-42);
+  ctx.strokeStyle = 'rgba(255,205,80,0.95)';
+  ctx.lineWidth = Math.max(2, g.tw * 0.07);
+  ctx.setLineDash([0.1, Math.max(6, g.tw * 0.22)]);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  thread.forEach((cell, i) => {
+    const { x, y } = cellXY(maze, cell);
+    const c = proj(g, x + 0.5, y + 0.5);
+    if (i === 0) ctx.moveTo(c.x, c.y); else ctx.lineTo(c.x, c.y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Mist mode: soft fog closing in beyond the bee's glow.
+  if (run.mode.fog) {
+    const c = proj(g, beeCell.x + 0.5, beeCell.y + 0.5);
+    const radius = g.tw * run.mode.fog * 0.62 * (1 + Math.sin(t * 0.8) * 0.04);
+    const fog = ctx.createRadialGradient(c.x, c.y, radius * 0.35, c.x, c.y, radius);
+    fog.addColorStop(0, 'rgba(10,18,38,0)');
+    fog.addColorStop(1, 'rgba(10,18,38,0.78)');
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, 0, LAYOUT.panelX, LAYOUT.height);
+  }
+
+  // Fireflies drifting over the hedges.
+  for (let i = 0; i < 26; i++) {
+    const fx = (i * 173.3 + Math.sin(t * 0.35 + i * 1.7) * 46 + LAYOUT.panelX) % LAYOUT.panelX;
+    const fy = 90 + ((i * 97.7 + Math.cos(t * 0.27 + i) * 30) % 620);
+    drawGlow(ctx, fx, fy, 9, 'rgba(255,240,160,0.8)',
+      0.30 + 0.28 * Math.sin(t * 1.8 + i * 2.1));
+  }
+}
