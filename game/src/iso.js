@@ -111,6 +111,12 @@ function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
   const A = proj(g, a.gx, a.gy), B = proj(g, b.gx, b.gy);
   const A2 = proj(g, a2.gx, a2.gy), B2 = proj(g, b2.gx, b2.gy);
   const h = g.wallH;
+  // Cast shadow on the ground, sun from upper-left (physical direction).
+  const sh = g.tw * 0.16;
+  poly(ctx, [
+    { x: A.x + sh, y: A.y + sh * 0.45 }, { x: B.x + sh, y: B.y + sh * 0.45 },
+    { x: B2.x + sh, y: B2.y + sh * 0.45 }, { x: A2.x + sh, y: A2.y + sh * 0.45 },
+  ], 'rgba(24,36,20,0.30)');
   // Side faces first, then the lit top (Astra 3D pass: AO at bases,
   // seeded leaf microtexture, rim light, atmospheric depth fog).
   poly(ctx, [A, B, lift(B, h), lift(A, h)], '#173d1e');
