@@ -271,7 +271,8 @@ function frame(now) {
   }
 
   const view = zoomOn
-    ? { zoom: 2.25, focusX: beePixel.x, focusY: beePixel.y } : null;
+    ? { zoom: Math.min(2.25, Math.max(1.3, 108 / geo.cell)),
+        focusX: beePixel.x, focusY: beePixel.y } : null;
   drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles, view);
   if (view) drawExitArrow(view);
   const ui = {
@@ -377,6 +378,7 @@ function stageShot(name) {
     calmWardens();
     walkShare(0.60, 44);
     calmWardens();
+    zoomOn = true; // close-up in the mist: bee and warden face to face
   } else if (name === 'sprint') {
     startRun('sprint', 2, 'honey-555');
     calmWardens();
