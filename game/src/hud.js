@@ -104,15 +104,41 @@ function drawFlightMap(ctx, run, x, y, w) {
 export function drawPanel(ctx, run, t, ui) {
   const x = LAYOUT.panelX, w = LAYOUT.panelW;
   const pal = run.garden.palette;
-  ctx.fillStyle = 'rgba(10,18,40,0.82)';
-  roundRect(ctx, x - 6, 22, w + 12, LAYOUT.height - 44, 20); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,213,79,0.35)';
-  ctx.lineWidth = 1.5; ctx.stroke();
+  // Editorial glass panel: deep ink gradient, hairline gold frame,
+  // soft top sheen — the fashion-masthead treatment.
+  const panelGrad = ctx.createLinearGradient(x, 0, x + w, LAYOUT.height);
+  panelGrad.addColorStop(0, 'rgba(16,20,48,0.94)');
+  panelGrad.addColorStop(0.55, 'rgba(24,16,52,0.94)');
+  panelGrad.addColorStop(1, 'rgba(10,14,36,0.96)');
+  ctx.fillStyle = panelGrad;
+  roundRect(ctx, x - 6, 22, w + 12, LAYOUT.height - 44, 22); ctx.fill();
+  const sheen = ctx.createLinearGradient(0, 22, 0, 240);
+  sheen.addColorStop(0, 'rgba(255,240,200,0.14)');
+  sheen.addColorStop(1, 'rgba(255,240,200,0)');
+  ctx.fillStyle = sheen;
+  roundRect(ctx, x - 6, 22, w + 12, 218, 22); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,213,79,0.55)';
+  ctx.lineWidth = 1.2;
+  roundRect(ctx, x - 6, 22, w + 12, LAYOUT.height - 44, 22); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  roundRect(ctx, x - 1, 27, w + 2, LAYOUT.height - 54, 18); ctx.stroke();
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#ffe9a3';
-  ctx.font = 'bold 34px Georgia, serif';
+  const titleGrad = ctx.createLinearGradient(x, 40, x + w, 80);
+  titleGrad.addColorStop(0, '#fff3c4');
+  titleGrad.addColorStop(0.5, '#ffd54f');
+  titleGrad.addColorStop(1, '#ff9e57');
+  ctx.fillStyle = titleGrad;
+  ctx.font = 'bold 36px Georgia, "Times New Roman", serif';
+  try { ctx.letterSpacing = '1px'; } catch { /* older canvas */ }
   ctx.fillText('Honeywake', x + 14, 74);
+  try { ctx.letterSpacing = '0px'; } catch { /* older canvas */ }
+  // Hairline gold rule under the masthead.
+  const rule = ctx.createLinearGradient(x + 14, 0, x + w - 14, 0);
+  rule.addColorStop(0, 'rgba(255,213,79,0.9)');
+  rule.addColorStop(1, 'rgba(255,213,79,0)');
+  ctx.fillStyle = rule;
+  ctx.fillRect(x + 14, 86, w - 28, 1.4);
   ctx.fillStyle = pal.accent;
   ctx.font = 'italic 17px Georgia, serif';
   ctx.fillText(run.mode.campaign ? run.garden.name : run.garden.name + '  ·  ' + run.mode.name, x + 16, 104);
@@ -121,6 +147,10 @@ export function drawPanel(ctx, run, t, ui) {
   ctx.fillText(run.mode.blurb, x + 16, 128);
 
   const colA = x + 16, colB = x + 148;
+  ctx.fillStyle = 'rgba(255,255,255,0.055)';
+  roundRect(ctx, colA - 8, 146, w - 16, 188, 16); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 1; ctx.stroke();
   label(ctx, 'TIME', colA, 172);
   bigNumber(ctx, formatTime(elapsedMs(run, ui.now)), colA, 216);
   label(ctx, 'STEPS', colB, 172);
@@ -194,14 +224,19 @@ export function drawPanel(ctx, run, t, ui) {
   const buttons = [];
   const by = LAYOUT.height - 148;
   const button = (id, text, bx, bw) => {
-    ctx.fillStyle = 'rgba(255,213,79,0.14)';
-    roundRect(ctx, bx, by, bw, 46, 12); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,213,79,0.55)';
-    ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.fillStyle = '#ffe9a3';
-    ctx.font = 'bold 16px Verdana, sans-serif';
+    const bg = ctx.createLinearGradient(bx, by, bx, by + 46);
+    bg.addColorStop(0, 'rgba(255,224,130,0.30)');
+    bg.addColorStop(1, 'rgba(255,158,87,0.16)');
+    ctx.fillStyle = bg;
+    roundRect(ctx, bx, by, bw, 46, 23); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,213,79,0.75)';
+    ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.fillStyle = '#fff3c4';
+    ctx.font = 'bold 15px Verdana, sans-serif';
+    try { ctx.letterSpacing = '0.6px'; } catch { /* older canvas */ }
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(text, bx + bw / 2, by + 24);
+    try { ctx.letterSpacing = '0px'; } catch { /* older canvas */ }
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     buttons.push({ id, x: bx, y: by, w: bw, h: 46 });
   };
@@ -227,10 +262,15 @@ export function drawPanel(ctx, run, t, ui) {
 
 function card(ctx, w, h) {
   const x = (LAYOUT.mazeW - w) / 2 + 14, y = (LAYOUT.height - h) / 2;
-  ctx.fillStyle = 'rgba(7,13,32,0.88)';
-  roundRect(ctx, x, y, w, h, 24); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,213,79,0.6)';
-  ctx.lineWidth = 2; ctx.stroke();
+  const cg = ctx.createLinearGradient(x, y, x + w, y + h);
+  cg.addColorStop(0, 'rgba(18,22,54,0.92)');
+  cg.addColorStop(1, 'rgba(30,16,54,0.92)');
+  ctx.fillStyle = cg;
+  roundRect(ctx, x, y, w, h, 26); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,213,79,0.7)';
+  ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  roundRect(ctx, x + 5, y + 5, w - 10, h - 10, 21); ctx.stroke();
   return { x, y, cx: x + w / 2 };
 }
 
