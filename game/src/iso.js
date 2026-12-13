@@ -160,7 +160,7 @@ function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
       const f = k / along;
       const bx = A.x + (B.x - A.x) * f + (A2.x - A.x) * (0.25 + layer * 0.25);
       const by = A.y + (B.y - A.y) * f + (A2.y - A.y) * (0.25 + layer * 0.25) - h * (0.72 + layer * 0.14);
-      const r = g.tw * (0.085 + rnd() * 0.05);
+      const r = g.tw * (0.055 + rnd() * 0.032);
       const grad = ctx.createRadialGradient(
         bx - r * 0.35, by - r * 0.4, r * 0.15, bx, by, r);
       const lit = layer === 2;
