@@ -37,12 +37,12 @@ export function isoGeometry(maze) {
 // Canvas painters remain the fallback until an image has loaded.
 export const SPRITES = {};
 export function loadSprites() {
-  return Promise.all(['bee', 'warden', 'hive', 'flower', 'key', 'gate'].map((name) =>
+  return Promise.all(['bee', 'warden', 'hive', 'flower', 'key', 'gate', 'backdrop-dawn', 'backdrop-night'].map((name) =>
     new Promise((resolve) => {
       const img = new Image();
       img.onload = () => { SPRITES[name] = img; resolve(); };
       img.onerror = () => resolve();
-      img.src = 'sprites/' + name + '.png';
+      img.src = 'sprites/' + name + (name.startsWith('backdrop') ? '.jpg' : '.png');
     })));
 }
 function sprite(ctx, name, x, y, size) {
@@ -108,15 +108,18 @@ export function drawIso(ctx, run, t, beeCell) {
   // deep Aegean blue. The garden floats on a marble platform in cloud.
   const sky = ctx.createLinearGradient(0, 0, 0, LAYOUT.height);
   if (garden.dawn) {
-    sky.addColorStop(0, '#8d7bb8');
-    sky.addColorStop(0.45, '#e8a37c');
-    sky.addColorStop(1, '#f7c489');
+    sky.addColorStop(0, '#7d76ad');
+    sky.addColorStop(0.45, '#d99a86');
+    sky.addColorStop(1, '#eec39a');
   } else {
     sky.addColorStop(0, pal.sky);
     sky.addColorStop(1, pal.deep);
   }
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, LAYOUT.panelX, LAYOUT.height);
+  // Blender-rendered Olympus backdrop (real sun, mountains, cloud sea).
+  const backdrop = SPRITES[garden.dawn ? 'backdrop-dawn' : 'backdrop-night'];
+  if (backdrop) ctx.drawImage(backdrop, 0, 0, LAYOUT.panelX, LAYOUT.height);
   // Distant Olympus silhouette.
   ctx.fillStyle = garden.dawn ? 'rgba(90,70,120,0.35)' : 'rgba(8,14,34,0.55)';
   ctx.beginPath();
@@ -154,6 +157,47 @@ export function drawIso(ctx, run, t, beeCell) {
     cloud.addColorStop(1, `rgba(${tint},0)`);
     ctx.fillStyle = cloud;
     ctx.beginPath(); ctx.ellipse(cx, cy, cr * 1.7, cr * 0.52, 0, 0, 7); ctx.fill();
+  }
+  // Cypress sentinels and blossom clusters on the platform rim.
+  const rim = [corners[3], corners[2], corners[1]];
+  for (let i = 0; i < 9; i++) {
+    const seg = i < 5 ? 0 : 1;
+    const f = (i % 5) / 4;
+    const px = rim[seg].x + (rim[seg + 1].x - rim[seg].x) * f;
+    const py = rim[seg].y + (rim[seg + 1].y - rim[seg].y) * f;
+    const ch = g.tw * (0.9 + (i % 3) * 0.22);
+    ctx.fillStyle = garden.dawn ? 'rgba(38,84,58,0.92)' : 'rgba(20,52,44,0.95)';
+    ctx.beginPath();
+    ctx.moveTo(px, py - ch);
+    ctx.quadraticCurveTo(px + g.tw * 0.16, py - ch * 0.45, px + g.tw * 0.10, py);
+    ctx.lineTo(px - g.tw * 0.10, py);
+    ctx.quadraticCurveTo(px - g.tw * 0.16, py - ch * 0.45, px, py - ch);
+    ctx.fill();
+    if (i % 2 === 0) {
+      ctx.fillStyle = 'rgba(240,170,205,0.85)';
+      for (let k = 0; k < 5; k++) {
+        ctx.beginPath();
+        ctx.arc(px + Math.sin(i * 7 + k * 2.4) * g.tw * 0.22,
+          py - ch * 0.25 - k * 4, 3.2, 0, 7);
+        ctx.fill();
+      }
+    }
+  }
+  // Waterfalls spilling off the platform into cloud.
+  for (const f of [0.22, 0.55, 0.85]) {
+    const wx = corners[3].x + (corners[2].x - corners[3].x) * f;
+    const wy = corners[3].y + (corners[2].y - corners[3].y) * f;
+    const fall = ctx.createLinearGradient(0, wy, 0, wy + 150);
+    fall.addColorStop(0, 'rgba(190,230,255,0.75)');
+    fall.addColorStop(1, 'rgba(190,230,255,0)');
+    ctx.fillStyle = fall;
+    const sway = Math.sin(t * 1.4 + f * 9) * 3;
+    ctx.beginPath();
+    ctx.moveTo(wx - 7, wy);
+    ctx.lineTo(wx + 7, wy);
+    ctx.lineTo(wx + 12 + sway, wy + 150);
+    ctx.lineTo(wx - 12 + sway, wy + 150);
+    ctx.closePath(); ctx.fill();
   }
   drawGlow(ctx, 110, 92, garden.dawn ? 170 : 110,
     garden.dawn ? 'rgba(255,180,80,0.85)' : 'rgba(255,238,180,0.5)');
@@ -301,21 +345,6 @@ export function drawIso(ctx, run, t, beeCell) {
     ctx.fillRect(0, 0, LAYOUT.panelX, LAYOUT.height);
   }
 
-  // Three shafts of morning light with gold dust.
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (const bx of [180, 430, 700]) {
-    const beam = ctx.createLinearGradient(bx, 0, bx + 260, 800);
-    beam.addColorStop(0, garden.dawn ? 'rgba(255,220,150,0.10)' : 'rgba(200,220,255,0.06)');
-    beam.addColorStop(1, 'rgba(255,220,150,0)');
-    ctx.fillStyle = beam;
-    ctx.beginPath();
-    ctx.moveTo(bx, 0); ctx.lineTo(bx + 90, 0);
-    ctx.lineTo(bx + 380, 800); ctx.lineTo(bx + 190, 800);
-    ctx.closePath(); ctx.fill();
-  }
-  ctx.restore();
-
   // Fireflies drifting over the hedges.
   for (let i = 0; i < 26; i++) {
     const fx = (i * 173.3 + Math.sin(t * 0.35 + i * 1.7) * 46 + LAYOUT.panelX) % LAYOUT.panelX;
@@ -323,4 +352,5 @@ export function drawIso(ctx, run, t, beeCell) {
     drawGlow(ctx, fx, fy, 9, 'rgba(255,240,160,0.8)',
       0.30 + 0.28 * Math.sin(t * 1.8 + i * 2.1));
   }
+
 }
