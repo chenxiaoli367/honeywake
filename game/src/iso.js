@@ -24,7 +24,7 @@ export function isoGeometry(maze) {
   const tw = 0.86 * Math.min(72,
     2 * (LAYOUT.mazeW - 44) / sum,
     2 * Math.sqrt(3) * (LAYOUT.mazeH - 150) / sum);
-  const th = tw / Math.sqrt(3);
+  const th = tw / 2.35; // shallow terrace perspective
   const zu = tw / Math.sqrt(6); // one world unit of height, in pixels
   return {
     tw, th, zu, wallH: 1.05 * zu, cell: tw,
