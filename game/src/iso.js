@@ -37,7 +37,7 @@ export function isoGeometry(maze) {
 // Canvas painters remain the fallback until an image has loaded.
 export const SPRITES = {};
 export function loadSprites() {
-  return Promise.all(['bee', 'warden', 'hive', 'flower', 'key', 'gate', 'backdrop-dawn', 'backdrop-night', 'tex-hedge', 'tex-marble'].map((name) =>
+  return Promise.all(['bee', 'warden', 'hive', 'flower', 'key', 'gate', 'backdrop-dawn', 'backdrop-night', 'tex-hedge', 'tex-marble', 'hedge'].map((name) =>
     new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
@@ -176,6 +176,16 @@ function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
         ctx.fill();
       }
     }
+  }
+  // Unified Blender hedge model sprite along the wall.
+  if (SPRITES.hedge) {
+    const mx = (A.x + B.x + A2.x + B2.x) / 4;
+    const my = (A.y + B.y + A2.y + B2.y) / 4;
+    const w = g.tw * 0.78, hh = w * 0.82;
+    ctx.save();
+    if (B.y < A.y) { ctx.translate(mx, 0); ctx.scale(-1, 1); ctx.translate(-mx, 0); }
+    ctx.drawImage(SPRITES.hedge, mx - w / 2, my - hh + g.th * 0.32, w, hh);
+    ctx.restore();
   }
   // Rim light along the sun-facing top edge.
   ctx.strokeStyle = 'rgba(255,246,200,0.55)';
