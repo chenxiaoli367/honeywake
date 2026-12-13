@@ -33,6 +33,14 @@ export const formatTime = (ms) => {
   return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
 };
 
+function goldText(ctx, x0, x1) {
+  const g = ctx.createLinearGradient(x0, 0, x1, 0);
+  g.addColorStop(0, '#fff3c4');
+  g.addColorStop(0.5, '#ffd54f');
+  g.addColorStop(1, '#ff9e57');
+  return g;
+}
+
 function label(ctx, text, x, y, colour = '#9db8d8') {
   ctx.fillStyle = colour;
   ctx.font = 'bold 15px Verdana, sans-serif';
@@ -191,6 +199,7 @@ export function drawPanel(ctx, run, t, ui) {
   ctx.font = '15px Verdana, sans-serif';
   const objectiveTotal = run.maze.flowers.length + (run.maze.key >= 0 ? 1 : 0);
   const objectiveDone = pollenCount(run) + (run.maze.key >= 0 && run.hasKey ? 1 : 0);
+  ctx.font = '14px Verdana, sans-serif';
   ctx.fillText('Nectar ×' + run.nectarTaken.size + ' · ' + paceText(run)
     + ' · ' + Math.round(objectiveDone / objectiveTotal * 100) + '% done', colA, objectiveY + 26);
   if (!run.mode.ghost) {
@@ -282,9 +291,11 @@ export function drawOverlay(ctx, run, screen, t, ui) {
     const { cx, y } = card(ctx, 620, 520);
     drawBee(ctx, cx, y + 92, 74, t, 1, 3);
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffe9a3';
-    ctx.font = 'bold 64px Georgia, serif';
+    ctx.fillStyle = goldText(ctx, cx - 200, cx + 200);
+    ctx.font = 'bold 68px Georgia, "Times New Roman", serif';
+    try { ctx.letterSpacing = '2px'; } catch { /* older canvas */ }
     ctx.fillText('Honeywake', cx, y + 196);
+    try { ctx.letterSpacing = '0px'; } catch { /* older canvas */ }
     ctx.fillStyle = '#dbe8ff';
     ctx.font = 'italic 21px Georgia, serif';
     ctx.fillText('Gather the glowing daisies. Follow your golden thread home.', cx, y + 232);
@@ -329,9 +340,13 @@ export function drawOverlay(ctx, run, screen, t, ui) {
     ctx.fillStyle = '#ffe9a3';
     ctx.font = 'bold 34px Georgia, serif';
     ctx.fillText('Home before moonset!', cx, y + 66);
-    ctx.fillStyle = r.grade === 'S' ? '#ffd54f' : '#dbe8ff';
-    ctx.font = 'bold 150px Georgia, serif';
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,190,70,0.65)';
+    ctx.shadowBlur = 34;
+    ctx.fillStyle = r.grade === 'S' ? goldText(ctx, cx - 90, cx + 90) : '#dbe8ff';
+    ctx.font = 'bold 156px Georgia, "Times New Roman", serif';
     ctx.fillText(r.grade, cx, y + 226);
+    ctx.restore();
     ctx.fillStyle = '#fff6da';
     ctx.font = 'italic 24px Georgia, serif';
     ctx.fillText(r.word + ' · ' + Math.round(r.efficiency * 100) + '% honey efficiency', cx, y + 268);
@@ -369,12 +384,29 @@ export function drawOverlay(ctx, run, screen, t, ui) {
  * Returns clickable buttons ({id: 'garden-0'..'garden-4'|'mode-0'..}).
  */
 export function drawSelect(ctx, gardens, previews, selGarden, selMode, t, campaignUnlocked = 1) {
-  ctx.fillStyle = 'rgba(6,10,26,0.92)';
+  const bg = ctx.createLinearGradient(0, 0, LAYOUT.width, LAYOUT.height);
+  bg.addColorStop(0, '#0a1030');
+  bg.addColorStop(0.55, '#180f38');
+  bg.addColorStop(1, '#081026');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, LAYOUT.width, LAYOUT.height);
+  for (const [gx, gy, gr, gc] of [
+    [180, 110, 340, 'rgba(255,170,80,0.16)'],
+    [1120, 90, 320, 'rgba(120,140,255,0.15)'],
+    [640, 790, 420, 'rgba(255,120,170,0.10)'],
+  ]) {
+    const glow = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+    glow.addColorStop(0, gc);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+  }
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffe9a3';
-  ctx.font = 'bold 52px Georgia, serif';
+  ctx.fillStyle = goldText(ctx, LAYOUT.width / 2 - 220, LAYOUT.width / 2 + 220);
+  ctx.font = 'bold 56px Georgia, "Times New Roman", serif';
+  try { ctx.letterSpacing = '2px'; } catch { /* older canvas */ }
   ctx.fillText('Honeywake', LAYOUT.width / 2, 84);
+  try { ctx.letterSpacing = '0px'; } catch { /* older canvas */ }
   ctx.fillStyle = '#dbe8ff';
   ctx.font = 'italic 21px Georgia, serif';
   ctx.fillText('Six gardens, one dawn · 25-level campaign · ghost sprint · warden wasps · moon keys · mist · daily',
@@ -390,10 +422,21 @@ export function drawSelect(ctx, gardens, previews, selGarden, selMode, t, campai
   gardens.forEach((garden, gi) => {
     const x = x0 + gi * (cardW + gap);
     const pal = garden.palette;
-    ctx.fillStyle = 'rgba(13,22,48,0.95)';
+    if (gi === selGarden) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(255,190,70,0.55)';
+      ctx.shadowBlur = 26;
+      ctx.fillStyle = 'rgba(26,24,60,0.98)';
+      roundRect(ctx, x, y0, cardW, cardH, 18); ctx.fill();
+      ctx.restore();
+    }
+    const cardGrad = ctx.createLinearGradient(x, y0, x, y0 + cardH);
+    cardGrad.addColorStop(0, 'rgba(30,32,72,0.96)');
+    cardGrad.addColorStop(1, 'rgba(12,16,42,0.96)');
+    ctx.fillStyle = cardGrad;
     roundRect(ctx, x, y0, cardW, cardH, 18); ctx.fill();
     ctx.strokeStyle = gi === selGarden ? '#ffd54f' : 'rgba(157,184,216,0.35)';
-    ctx.lineWidth = gi === selGarden ? 3.5 : 1.5; ctx.stroke();
+    ctx.lineWidth = gi === selGarden ? 2.6 : 1.2; ctx.stroke();
     // Live mini-maze preview, hedges in the garden's own colours.
     const maze = previews[gi];
     const cell = Math.min((cardW - 24) / maze.cols, 150 / maze.rows);
@@ -446,7 +489,7 @@ export function drawSelect(ctx, gardens, previews, selGarden, selMode, t, campai
   MODES.forEach((mode, mi) => {
     const x = cx0 + mi * (chipW + chipGap);
     ctx.fillStyle = mi === selMode ? 'rgba(255,213,79,0.20)' : 'rgba(13,22,48,0.95)';
-    roundRect(ctx, x, cy0, chipW, chipH, 14); ctx.fill();
+    roundRect(ctx, x, cy0, chipW, chipH, 29); ctx.fill();
     ctx.strokeStyle = mi === selMode ? '#ffd54f' : 'rgba(157,184,216,0.35)';
     ctx.lineWidth = mi === selMode ? 3 : 1.5; ctx.stroke();
     ctx.fillStyle = '#ffe9a3';

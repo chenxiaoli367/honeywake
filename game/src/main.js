@@ -329,15 +329,30 @@ function frame(now) {
     : run.phase === PHASE.PAUSE ? 'pause'
     : run.phase === PHASE.WIN ? 'win'
     : run.phase === PHASE.LOSE ? 'lose' : 'play';
+  // Cinematic vignette over the garden, under the UI.
+  if (screen !== 'select') {
+    const vg = ctx.createRadialGradient(490, 400, 380, 490, 400, 760);
+    vg.addColorStop(0, 'rgba(4,6,20,0)');
+    vg.addColorStop(1, 'rgba(4,6,20,0.34)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, LAYOUT.panelX, LAYOUT.height);
+  }
   buttons = buttons.concat(drawOverlay(ctx, run, overlay, t, ui));
 
   if (toast && clock < toast.until) {
     ctx.font = 'bold 21px Georgia, serif';
     const w = ctx.measureText(toast.text).width + 44;
     const x = LAYOUT.mazeX + (LAYOUT.mazeW - w) / 2;
-    ctx.fillStyle = 'rgba(7,13,32,0.88)';
-    ctx.beginPath(); ctx.roundRect(x, LAYOUT.height - 74, w, 46, 14); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,213,79,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
+    const tg = ctx.createLinearGradient(x, 0, x + w, 0);
+    tg.addColorStop(0, 'rgba(24,20,56,0.94)');
+    tg.addColorStop(1, 'rgba(12,16,42,0.94)');
+    ctx.fillStyle = tg;
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,190,70,0.45)';
+    ctx.shadowBlur = 20;
+    ctx.beginPath(); ctx.roundRect(x, LAYOUT.height - 74, w, 46, 23); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,213,79,0.8)'; ctx.lineWidth = 1.4; ctx.stroke();
     ctx.fillStyle = '#ffe9a3';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(toast.text, x + w / 2, LAYOUT.height - 50);
