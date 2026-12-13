@@ -454,7 +454,7 @@ export function drawIso(ctx, run, t, beeCell) {
     const c = proj(g, beeCell.x + 0.5, beeCell.y + 0.5);
     groundShadow(ctx, c.x, c.y + g.th * 0.18, g.tw * 0.32);
     const by = c.y - g.wallH * 0.62 + Math.sin(t * 5.2) * 2.5;
-    if (!sprite(ctx, 'bee', c.x, by, g.tw * 1.35)) {
+    if (!sprite(ctx, 'bee', c.x, by, g.tw * 1.9)) {
       drawBee(ctx, c.x, by, g.tw * 1.05, t, run.facing, pollenCount(run));
     }
   });
