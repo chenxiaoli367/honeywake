@@ -37,7 +37,7 @@ export function isoGeometry(maze) {
 // Canvas painters remain the fallback until an image has loaded.
 export const SPRITES = {};
 export function loadSprites() {
-  return Promise.all(['bee', 'warden', 'hive', 'flower', 'key', 'gate', 'backdrop-dawn', 'backdrop-night'].map((name) =>
+  return Promise.all(['bee', 'warden', 'hive', 'flower', 'key', 'gate', 'backdrop-dawn', 'backdrop-night', 'tex-hedge', 'tex-marble'].map((name) =>
     new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
@@ -63,6 +63,29 @@ const proj = (g, gx, gy) => ({
   x: g.ox + (gx - gy) * g.tw / 2,
   y: g.oy + (gx + gy) * g.th / 2,
 });
+
+let patterns = {};
+function texPattern(ctx, name) {
+  if (!SPRITES[name]) return null;
+  if (!patterns[name]) {
+    patterns[name] = ctx.createPattern(SPRITES[name], 'repeat');
+    patterns[name].setTransform(new DOMMatrix().scale(0.22));
+  }
+  return patterns[name];
+}
+function polyTex(ctx, points, name, tint) {
+  const pat = texPattern(ctx, name);
+  if (!pat) { poly(ctx, points, tint); return; }
+  ctx.save();
+  ctx.beginPath();
+  points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.closePath();
+  ctx.fillStyle = pat;
+  ctx.fill();
+  ctx.fillStyle = tint;
+  ctx.fill();
+  ctx.restore();
+}
 
 function poly(ctx, points, fill) {
   ctx.fillStyle = fill;
@@ -90,9 +113,9 @@ function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
   const h = g.wallH;
   // Side faces first, then the lit top (Astra 3D pass: AO at bases,
   // seeded leaf microtexture, rim light, atmospheric depth fog).
-  poly(ctx, [A, B, lift(B, h), lift(A, h)], pal.hedgeLo);
-  poly(ctx, [B, B2, lift(B2, h), lift(B, h)], pal.hedge);
-  poly(ctx, [A2, A, lift(A, h), lift(A2, h)], pal.hedge);
+  polyTex(ctx, [A, B, lift(B, h), lift(A, h)], 'tex-hedge', 'rgba(10,40,18,0.55)');
+  polyTex(ctx, [B, B2, lift(B2, h), lift(B, h)], 'tex-hedge', 'rgba(16,60,26,0.42)');
+  polyTex(ctx, [A2, A, lift(A, h), lift(A2, h)], 'tex-hedge', 'rgba(16,60,26,0.42)');
   const ao = ctx.createLinearGradient(0, A.y - h, 0, Math.max(A.y, B.y));
   ao.addColorStop(0.55, 'rgba(12,26,10,0)');
   ao.addColorStop(1, 'rgba(12,26,10,0.42)');
@@ -102,7 +125,7 @@ function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
   ctx.lineTo(lift(B, h).x, lift(B, h).y); ctx.lineTo(lift(A, h).x, lift(A, h).y);
   ctx.closePath(); ctx.fill();
   const top = [lift(A, h), lift(B, h), lift(B2, h), lift(A2, h)];
-  poly(ctx, top, pal.hedgeHi);
+  polyTex(ctx, top, 'tex-hedge', 'rgba(255,230,150,0.16)');
   // Seeded leaf clusters clipped to the top face.
   ctx.save();
   ctx.beginPath();
@@ -262,7 +285,7 @@ export function drawIso(ctx, run, t, beeCell) {
       add(x + y, () => {
         const tile = [proj(g, x, y), proj(g, x + 1, y),
           proj(g, x + 1, y + 1), proj(g, x, y + 1)];
-        poly(ctx, tile, (x + y) % 2 ? pal.floorA : pal.floorB);
+        polyTex(ctx, tile, 'tex-marble', (x + y) % 2 ? 'rgba(120,170,90,0.42)' : 'rgba(90,140,70,0.42)');
         if (run.visited.has(cell)) poly(ctx, tile, 'rgba(255,214,120,0.16)');
       });
     }
