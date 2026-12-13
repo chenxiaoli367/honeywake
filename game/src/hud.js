@@ -191,14 +191,15 @@ export function drawPanel(ctx, run, t, ui) {
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     buttons.push({ id, x: bx, y: by, w: bw, h: 46 });
   };
-  button('hint', 'HINT  H  ×' + run.hintsLeft, colA, 114);
-  button('pause', run.phase === PHASE.PAUSE ? 'RESUME' : 'PAUSE  P', colA + 126, 114);
+  button('hint', 'HINT ×' + run.hintsLeft, colA, 76);
+  button('zoom', ui.zoom ? 'MAP  V' : 'ZOOM  V', colA + 82, 76);
+  button('pause', run.phase === PHASE.PAUSE ? 'RESUME' : 'PAUSE', colA + 164, 76);
 
   ctx.fillStyle = 'rgba(200,216,245,0.8)';
   ctx.font = '14.5px Verdana, sans-serif';
   const lines = [
     'Arrows / WASD / click / swipe',
-    'SPACE jump · G gardens · R restart',
+    'SPACE jump · V camera · G gardens',
     'M ' + (ui.muted ? 'unmute' : 'mute') + ' · seed ' + run.seed,
   ];
   lines.forEach((line, i) => ctx.fillText(line, colA, LAYOUT.height - 74 + i * 22));

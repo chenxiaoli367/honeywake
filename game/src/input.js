@@ -30,6 +30,7 @@ export function createInput(canvas, handlers) {
     else if (e.code === 'KeyR') handlers.restart();
     else if (e.code === 'KeyM') handlers.mute();
     else if (e.code === 'KeyG') handlers.gardens();
+    else if (e.code === 'KeyV') handlers.zoom();
     else if (e.code === 'Tab') { e.preventDefault(); handlers.cycleMode(); }
     else if (e.code.startsWith('Digit')) handlers.modeKey(Number(e.code.slice(5)));
   };

@@ -60,9 +60,11 @@ export function renderStaticLayer(run, geo) {
   const pal = garden.palette;
   const rng = makeRng(run.seed + ':art:' + garden.id);
   const layer = document.createElement('canvas');
-  layer.width = LAYOUT.width;
-  layer.height = LAYOUT.height;
+  // Supersampled 2x so the follow camera's close-up stays crisp.
+  layer.width = LAYOUT.width * 2;
+  layer.height = LAYOUT.height * 2;
   const ctx = layer.getContext('2d');
+  ctx.scale(2, 2);
 
   const sky = ctx.createLinearGradient(0, 0, 0, LAYOUT.height);
   sky.addColorStop(0, pal.sky);
@@ -86,19 +88,74 @@ export function renderStaticLayer(run, geo) {
     ctx.beginPath(); ctx.arc(cx, cy, cr, 0, 7); ctx.fill();
   }
 
-  // Moss floor: a soft checker with speckles, framed by a stone edge.
+  // Moss floor: natural patches, grass, wildflowers and stones — seeded,
+  // so the garden is the same every visit, framed by a stone edge.
   const { cell } = geo;
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   roundRect(ctx, geo.ox - 14, geo.oy - 14, geo.w + 28, geo.h + 28, 22); ctx.fill();
+  ctx.fillStyle = pal.floorB;
+  ctx.fillRect(geo.ox, geo.oy, geo.w, geo.h);
+  ctx.globalAlpha = 0.38;
+  ctx.fillStyle = pal.floorA;
   for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
-    ctx.fillStyle = (x + y) % 2 ? pal.floorA : pal.floorB;
-    ctx.fillRect(geo.ox + x * cell, geo.oy + y * cell, cell + 1, cell + 1);
+    if ((x + y) % 2) ctx.fillRect(geo.ox + x * cell, geo.oy + y * cell, cell + 1, cell + 1);
   }
-  for (let i = 0; i < maze.cols * maze.rows * 1.2; i++) {
-    ctx.fillStyle = `rgba(190,255,190,${rng.range(0.03, 0.10)})`;
-    ctx.beginPath();
-    ctx.arc(geo.ox + rng.range(0, geo.w), geo.oy + rng.range(0, geo.h), rng.range(1, 2.6), 0, 7);
-    ctx.fill();
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < 26; i++) { // soft moonlit clearings
+    drawGlow(ctx, geo.ox + rng.range(0, geo.w), geo.oy + rng.range(0, geo.h),
+      rng.range(50, 130), 'rgba(190,225,190,0.10)');
+  }
+  // A diagonal moonbeam across the garden.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(geo.ox, geo.oy, geo.w, geo.h); ctx.clip();
+  const beam = ctx.createLinearGradient(geo.ox, geo.oy, geo.ox + geo.w, geo.oy + geo.h);
+  beam.addColorStop(0, 'rgba(255,244,200,0.13)');
+  beam.addColorStop(0.45, 'rgba(255,244,200,0.02)');
+  beam.addColorStop(1, 'rgba(255,244,200,0.09)');
+  ctx.fillStyle = beam;
+  ctx.beginPath();
+  ctx.moveTo(geo.ox + geo.w * 0.08, geo.oy);
+  ctx.lineTo(geo.ox + geo.w * 0.42, geo.oy);
+  ctx.lineTo(geo.ox + geo.w * 0.95, geo.oy + geo.h);
+  ctx.lineTo(geo.ox + geo.w * 0.55, geo.oy + geo.h);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  for (let y = 0; y < maze.rows; y++) for (let x = 0; x < maze.cols; x++) {
+    const cx = geo.ox + (x + 0.5) * cell, cy = geo.oy + (y + 0.5) * cell;
+    const roll = rng.next();
+    if (roll < 0.52) { // grass tuft
+      ctx.strokeStyle = 'rgba(140,220,150,0.5)';
+      ctx.lineWidth = Math.max(1.2, cell * 0.035);
+      ctx.lineCap = 'round';
+      for (let b = -1; b <= 1; b++) {
+        const bx = cx + rng.range(-cell * 0.3, cell * 0.3);
+        const by = cy + rng.range(-cell * 0.25, cell * 0.35);
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.quadraticCurveTo(bx + b * cell * 0.08, by - cell * 0.22,
+          bx + b * cell * 0.16, by - cell * 0.34);
+        ctx.stroke();
+      }
+    } else if (roll < 0.68) { // wildflower cluster
+      const colours = [pal.accent, '#ffd1e8', '#fff3c4', '#c9a7ff'];
+      for (let f = 0; f < 4; f++) {
+        ctx.fillStyle = colours[Math.floor(rng.next() * colours.length)];
+        ctx.globalAlpha = rng.range(0.55, 0.95);
+        ctx.beginPath();
+        ctx.arc(cx + rng.range(-cell * 0.32, cell * 0.32),
+          cy + rng.range(-cell * 0.32, cell * 0.32), Math.max(1.6, cell * 0.055), 0, 7);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if (roll < 0.78) { // stepping stone
+      ctx.fillStyle = 'rgba(170,180,200,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(cx + rng.range(-cell * 0.2, cell * 0.2),
+        cy + rng.range(-cell * 0.2, cell * 0.2),
+        cell * rng.range(0.16, 0.26), cell * rng.range(0.10, 0.16),
+        rng.range(0, 3), 0, 7);
+      ctx.fill();
+    }
   }
 
   drawHedges(ctx, run, geo, rng);
@@ -139,6 +196,20 @@ function drawHedges(ctx, run, geo, rng) {
     }
     ctx.stroke();
   }
+
+  // Moonlit top edge on every hedge.
+  ctx.strokeStyle = pal.hedgeHi;
+  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = Math.max(2, thick * 0.22);
+  ctx.beginPath();
+  for (const [x1, y1, x2, y2] of segments) {
+    const [ax, ay] = point(x1, y1);
+    const [bx, by] = point(x2, y2);
+    ctx.moveTo(ax, ay - thick * 0.30);
+    ctx.lineTo(bx, by - thick * 0.30);
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
 
   // Leaf puffs along every segment, seeded so the garden is stable.
   for (const [x1, y1, x2, y2] of segments) {
@@ -306,12 +377,12 @@ function drawNectar(ctx, x, y, cell, t) {
 /** The bee herself, big enough to read at thumbnail size. */
 export function drawBee(ctx, x, y, cell, t, facing, pollen, ghost = false) {
   const bob = Math.sin(t * 5.2) * cell * 0.045;
-  const s = cell * 0.9;
+  const s = cell * 1.02;
   ctx.save();
   ctx.translate(x, y + bob);
   ctx.scale(facing, 1);
-  if (ghost) ctx.globalAlpha = 0.55;
-  drawGlow(ctx, 0, 0, s * 1.5, ghost ? 'rgba(140,220,255,0.8)' : 'rgba(255,210,90,0.75)');
+  if (ghost) ctx.globalAlpha = 0.82;
+  drawGlow(ctx, 0, 0, s * (ghost ? 1.05 : 1.5), ghost ? 'rgba(140,220,255,0.55)' : 'rgba(255,210,90,0.75)');
   // Wings, flapping fast enough to blur.
   const flap = Math.sin(t * 42) * 0.55;
   ctx.fillStyle = ghost ? 'rgba(200,240,255,0.75)' : 'rgba(235,248,255,0.8)';
@@ -338,7 +409,7 @@ export function drawBee(ctx, x, y, cell, t, facing, pollen, ghost = false) {
   ctx.stroke();
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = ghost ? 'rgba(20,60,90,0.75)' : '#3a2a12';
+  ctx.fillStyle = ghost ? 'rgba(12,45,75,0.92)' : '#3a2a12';
   for (const bx of [-0.34, -0.05, 0.24]) {
     ctx.beginPath();
     ctx.ellipse(s * bx, 0, s * 0.10, s * 0.46, 0.12, 0, 7);
@@ -470,7 +541,7 @@ function drawGate(ctx, x, y, cell, t, open) {
 
 /** A warden wasp on her beat: orange, striped, stinger out, clearly trouble. */
 function drawWarden(ctx, x, y, cell, t) {
-  const s = cell * 0.82;
+  const s = cell * 0.96;
   drawGlow(ctx, x, y, cell * 0.8, 'rgba(255,120,60,0.55)');
   ctx.save();
   ctx.translate(x, y + Math.sin(t * 6 + x) * cell * 0.04);
@@ -511,28 +582,61 @@ function drawWarden(ctx, x, y, cell, t) {
 }
 
 /** One full frame of the garden (the panel is hud.js's job). */
-export function drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles) {
+export function drawGarden(ctx, run, geoIn, staticLayer, t, beePixelIn, particles, view = null) {
   const { maze, garden } = run;
-  ctx.drawImage(staticLayer, 0, 0);
-
-  // The golden thread of the route so far.
-  if (run.route.length > 1) {
-    ctx.strokeStyle = 'rgba(255,205,80,0.9)';
-    ctx.lineWidth = Math.max(3.5, geo.cell * 0.11);
-    ctx.setLineDash([0.1, Math.max(8, geo.cell * 0.30)]);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    run.route.forEach((cell, i) => {
-      const c = cellCenter(geo, maze, cell);
-      // A ring hop teleports: break the thread instead of streaking across.
-      const prev = i > 0 ? cellXY(maze, run.route[i - 1]) : null;
-      const here = cellXY(maze, cell);
-      const hop = prev && Math.abs(prev.x - here.x) + Math.abs(prev.y - here.y) > 1;
-      if (i === 0 || hop) ctx.moveTo(c.x, c.y); else ctx.lineTo(c.x, c.y);
+  // Follow camera: view {zoom, focusX, focusY} in full-map pixels. The
+  // static layer is supersampled, so the close-up crop stays crisp, and
+  // every dynamic thing is drawn through the same transform.
+  let geo = geoIn, beePixel = beePixelIn;
+  const zoom = view?.zoom ?? 1;
+  if (zoom > 1) {
+    const cx = LAYOUT.mazeX + LAYOUT.mazeW / 2, cy = LAYOUT.height / 2;
+    const map = (px, py) => ({
+      x: cx + (px - view.focusX) * zoom,
+      y: cy + (py - view.focusY) * zoom,
     });
-    ctx.stroke();
-    ctx.setLineDash([]);
+    const origin = map(geoIn.ox, geoIn.oy);
+    geo = { cell: geoIn.cell * zoom, w: geoIn.w * zoom, h: geoIn.h * zoom,
+      ox: origin.x, oy: origin.y };
+    beePixel = map(beePixelIn.x, beePixelIn.y);
+    particles = particles.map((p) => ({ ...p, ...map(p.x, p.y), r: p.r * zoom }));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, LAYOUT.panelX - 12, LAYOUT.height);
+    ctx.clip();
+    ctx.drawImage(staticLayer,
+      (view.focusX - cx / zoom) * 2, (view.focusY - cy / zoom) * 2,
+      LAYOUT.width / zoom * 2, LAYOUT.height / zoom * 2,
+      0, 0, LAYOUT.width, LAYOUT.height);
+  } else {
+    ctx.drawImage(staticLayer, 0, 0, LAYOUT.width, LAYOUT.height);
+  }
+
+  // The golden thread: a faint trace of everywhere flown, with the last
+  // stretch bright — a trail, not a leaked solution.
+  if (run.route.length > 1) {
+    const trace = (cells, style, width, dash) => {
+      ctx.strokeStyle = style;
+      ctx.lineWidth = width;
+      ctx.setLineDash(dash);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      cells.forEach((cell, i) => {
+        const c = cellCenter(geo, maze, cell);
+        // A ring hop teleports: break the thread instead of streaking.
+        const prev = i > 0 ? cellXY(maze, cells[i - 1]) : null;
+        const here = cellXY(maze, cell);
+        const hop = prev && Math.abs(prev.x - here.x) + Math.abs(prev.y - here.y) > 1;
+        if (i === 0 || hop) ctx.moveTo(c.x, c.y); else ctx.lineTo(c.x, c.y);
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+    trace(run.route, 'rgba(255,205,80,0.16)', Math.max(2, geo.cell * 0.06),
+      [0.1, Math.max(7, geo.cell * 0.26)]);
+    trace(run.route.slice(-42), 'rgba(255,215,95,0.95)',
+      Math.max(3.5, geo.cell * 0.11), [0.1, Math.max(8, geo.cell * 0.30)]);
   }
 
   // Hint: the next steps of the optimal route, as fading violet footprints.
@@ -561,11 +665,11 @@ export function drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles) {
   }
   if (maze.key >= 0 && !run.hasKey) {
     const c = cellCenter(geo, maze, maze.key);
-    drawKey(ctx, c.x, c.y, geo.cell, t);
+    drawKey(ctx, c.x, c.y, geo.cell * 1.18, t);
   }
   if (maze.gate >= 0) {
     const c = cellCenter(geo, maze, maze.gate);
-    drawGate(ctx, c.x, c.y, geo.cell, t, run.hasKey);
+    drawGate(ctx, c.x, c.y, geo.cell * 1.15, t, run.hasKey);
   }
   // Warden beats as faint red dotted patrol lines, wasps on top.
   for (const w of run.wardens) {
@@ -637,4 +741,5 @@ export function drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles) {
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  if (zoom > 1) ctx.restore();
 }

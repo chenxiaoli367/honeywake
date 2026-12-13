@@ -20,6 +20,7 @@ const audio = createAudio();
 
 let screen = 'title'; // title | play | select (pause/win/lose read from run.phase)
 let selGarden = 3, selMode = 0;
+let zoomOn = false; // follow camera close-up (V)
 const previews = GARDENS.map((g) => buildMaze(g, 'honey-2026'));
 let run, geo, staticLayer, buttons = [];
 let beePixel = { x: 0, y: 0 };
@@ -157,6 +158,7 @@ const input = createInput(canvas, {
     screen = 'play';
   },
   mute: () => audio.toggleMute(),
+  zoom: () => { zoomOn = !zoomOn; },
   modeKey: (n) => {
     if (screen === 'select') {
       if (GARDENS[n - 1]) {
@@ -175,6 +177,7 @@ const input = createInput(canvas, {
     if (hit) {
       if (hit.id === 'hint') { useHint(run, now); drainEvents(now); }
       else if (hit.id === 'pause') togglePause(run, now);
+      else if (hit.id === 'zoom') zoomOn = !zoomOn;
       else if (hit.id === 'begin') screen = 'play';
       else if (hit.id === 'next') nextAfterWin();
       else if (hit.id.startsWith('mode:')) startRun(hit.id.slice(5));
@@ -211,6 +214,34 @@ window.addEventListener('keydown', (e) => {
   toast = { text: 'Seed link copied — share this exact garden!', until: performance.now() + 2600 };
 });
 
+/** In close-up, an EXIT arrow at the frame edge points home. */
+function drawExitArrow(view) {
+  const exit = cellCenter(geo, run.maze, run.maze.exit);
+  const cx = LAYOUT.mazeX + LAYOUT.mazeW / 2, cy = LAYOUT.height / 2;
+  const sx = cx + (exit.x - view.focusX) * view.zoom;
+  const sy = cy + (exit.y - view.focusY) * view.zoom;
+  if (sx > 30 && sx < LAYOUT.panelX - 60 && sy > 30 && sy < LAYOUT.height - 30) return;
+  const angle = Math.atan2(sy - cy, sx - cx);
+  const ax = Math.min(Math.max(sx, 56), LAYOUT.panelX - 84);
+  const ay = Math.min(Math.max(sy, 56), LAYOUT.height - 56);
+  ctx.save();
+  ctx.translate(ax, ay);
+  ctx.fillStyle = 'rgba(7,13,32,0.85)';
+  ctx.beginPath(); ctx.arc(0, 0, 34, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.rotate(angle);
+  ctx.fillStyle = '#ffd54f';
+  ctx.beginPath();
+  ctx.moveTo(20, 0); ctx.lineTo(-6, -11); ctx.lineTo(-6, 11);
+  ctx.closePath(); ctx.fill();
+  ctx.rotate(-angle);
+  ctx.font = 'bold 13px Verdana, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('EXIT', 0, 24);
+  ctx.restore();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+}
+
 function frame(now) {
   const t = shot ? 12.0 : now / 1000;
   const clock = shot ? frozenNow : now;
@@ -239,9 +270,13 @@ function frame(now) {
     p.x += p.vx; p.y += p.vy; p.vy += 0.03; p.life -= 0.022;
   }
 
-  drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles);
+  const view = zoomOn
+    ? { zoom: 2.25, focusX: beePixel.x, focusY: beePixel.y } : null;
+  drawGarden(ctx, run, geo, staticLayer, t, beePixel, particles, view);
+  if (view) drawExitArrow(view);
   const ui = {
     now: clock,
+    zoom: zoomOn,
     muted: audio.muted,
     best: loadBest(localStorage, run),
     nextLabel: run.mode.sequential && GARDENS.indexOf(run.garden) + 1 < GARDENS.length
@@ -348,6 +383,7 @@ function stageShot(name) {
     walkShare(0.50, 24);
     calmWardens();
     run.ghostAt = (run.optimalPath.length - 1) * 0.62;
+    zoomOn = true; // close-up action shot: bee, ghost and wardens large
   } else if (name === 'select') {
     startRun('journey', 3, 'honey-2026');
     selGarden = 3;

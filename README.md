@@ -14,6 +14,15 @@ map fills as you explore, and your honey efficiency earns an S, A, B or C.
 
 ![Honeywake cover](screenshots/1-cover.jpg)
 
+| Highlight | Detail |
+|---|---|
+| Gardens × modes | 5 seeded gardens (13×9 → 25×17) × Journey / Sprint ghost race / Mist / Daily |
+| Mechanisms | moon key + vine gate, warden wasps, jump rings, hints, nectar combos, S/A/B/C rating |
+| Camera | full-map view and a follow-camera close-up (V), EXIT arrow + filling flight map |
+| Solver | key-point BFS + subset DP, exact with gate; 2.9×–12.1× vs full-state BFS (`tools/bench.mjs`) |
+| Tests | 15 dependency-free property tests, oracle-checked (`INVARIANTS.md`) |
+| Rendering | supersampled static layer, glow sprites, no per-frame `shadowBlur`, no assets, no network |
+
 ## Play
 
 Open `game/index.html` in desktop Chrome — no build step, no network — or:
@@ -30,6 +39,7 @@ node serve.ts   # then open http://localhost:8080
 | H | Hint: next 7 steps of the optimal route (3 per run) |
 | P / Esc | Pause · R restart · M mute |
 | G | Garden & mode select (five gardens, four modes, live previews) |
+| V | Follow-camera close-up / full map |
 | 1–4 | Journey / Sprint / Mist / Daily |
 | C | Copy a seed link to this exact garden |
 
