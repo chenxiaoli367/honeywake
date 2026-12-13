@@ -40,7 +40,14 @@ export function loadSprites() {
   return Promise.all(['bee', 'warden', 'hive', 'flower', 'key', 'gate', 'backdrop-dawn', 'backdrop-night'].map((name) =>
     new Promise((resolve) => {
       const img = new Image();
-      img.onload = () => { SPRITES[name] = img; resolve(); };
+      img.onload = () => {
+        SPRITES[name] = img;
+        if (name.startsWith('backdrop')) {
+          window.__honeywakeBackdrops = window.__honeywakeBackdrops || {};
+          window.__honeywakeBackdrops[name.endsWith('dawn') ? 'dawn' : 'night'] = img;
+        }
+        resolve();
+      };
       img.onerror = () => resolve();
       img.src = 'sprites/' + name + (name.startsWith('backdrop') ? '.jpg' : '.png');
     })));
@@ -74,18 +81,59 @@ const lift = (p, h) => ({ x: p.x, y: p.y - h });
  * Light comes from the upper left: top brightest, south-east face
  * mid, south-west face darkest.
  */
-function drawWallBox(ctx, g, pal, a, b, nx, ny) {
+function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
   const t = 0.17; // wall thickness in grid units
   const a2 = { gx: a.gx + nx * t, gy: a.gy + ny * t };
   const b2 = { gx: b.gx + nx * t, gy: b.gy + ny * t };
   const A = proj(g, a.gx, a.gy), B = proj(g, b.gx, b.gy);
   const A2 = proj(g, a2.gx, a2.gy), B2 = proj(g, b2.gx, b2.gy);
   const h = g.wallH;
-  // Side faces first, then the lit top.
+  // Side faces first, then the lit top (Astra 3D pass: AO at bases,
+  // seeded leaf microtexture, rim light, atmospheric depth fog).
   poly(ctx, [A, B, lift(B, h), lift(A, h)], pal.hedgeLo);
   poly(ctx, [B, B2, lift(B2, h), lift(B, h)], pal.hedge);
   poly(ctx, [A2, A, lift(A, h), lift(A2, h)], pal.hedge);
-  poly(ctx, [lift(A, h), lift(B, h), lift(B2, h), lift(A2, h)], pal.hedgeHi);
+  const ao = ctx.createLinearGradient(0, A.y - h, 0, Math.max(A.y, B.y));
+  ao.addColorStop(0.55, 'rgba(12,26,10,0)');
+  ao.addColorStop(1, 'rgba(12,26,10,0.42)');
+  ctx.fillStyle = ao;
+  ctx.beginPath();
+  ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+  ctx.lineTo(lift(B, h).x, lift(B, h).y); ctx.lineTo(lift(A, h).x, lift(A, h).y);
+  ctx.closePath(); ctx.fill();
+  const top = [lift(A, h), lift(B, h), lift(B2, h), lift(A2, h)];
+  poly(ctx, top, pal.hedgeHi);
+  // Seeded leaf clusters clipped to the top face.
+  ctx.save();
+  ctx.beginPath();
+  top.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y)));
+  ctx.closePath(); ctx.clip();
+  let seed = ((a.gx * 73856093) ^ (a.gy * 19349663) ^ (b.gx * 83492791)) >>> 0;
+  const rnd = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const cx = (top[0].x + top[2].x) / 2, cy = (top[0].y + top[2].y) / 2;
+  for (let k = 0; k < 26; k++) {
+    const px = cx + (rnd() - 0.5) * g.tw * 0.85;
+    const py = cy + (rnd() - 0.5) * g.th * 0.5;
+    ctx.fillStyle = rnd() < 0.55 ? 'rgba(200,235,130,0.28)' : 'rgba(14,52,16,0.34)';
+    ctx.beginPath();
+    ctx.ellipse(px, py, 0.8 + rnd() * 1.9, 0.5 + rnd() * 0.8, rnd() * 3.14, 0, 7);
+    ctx.fill();
+  }
+  ctx.restore();
+  // Rim light along the sun-facing top edge.
+  ctx.strokeStyle = 'rgba(255,246,200,0.55)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(top[3].x, top[3].y); ctx.lineTo(top[2].x, top[2].y);
+  ctx.stroke();
+  // Depth fog: far hedges melt into the Aegean haze.
+  const fog = 0.20 * (1 - depth01) * (1 - depth01);
+  if (fog > 0.01) {
+    poly(ctx, top, `rgba(205,215,235,${fog.toFixed(3)})`);
+  }
 }
 
 function groundShadow(ctx, x, y, r) {
@@ -227,11 +275,11 @@ export function drawIso(ctx, run, t, beeCell) {
       const walls = maze.walls[y * maze.cols + x];
       if (walls & WALL.N) {
         add(x + y + 0.01, () => drawWallBox(ctx, g, pal,
-          { gx: x, gy: y }, { gx: x + 1, gy: y }, 0, 1));
+          { gx: x, gy: y }, { gx: x + 1, gy: y }, 0, 1, (x + y) / (maze.cols + maze.rows)));
       }
       if (walls & WALL.W) {
         add(x + y + 0.01, () => drawWallBox(ctx, g, pal,
-          { gx: x, gy: y }, { gx: x, gy: y + 1 }, 1, 0));
+          { gx: x, gy: y }, { gx: x, gy: y + 1 }, 1, 0, (x + y) / (maze.cols + maze.rows)));
       }
       if (y === maze.rows - 1 && (walls & WALL.S)) {
         add(x + y + 1.01, () => drawWallBox(ctx, g, pal,

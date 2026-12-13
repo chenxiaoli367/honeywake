@@ -595,6 +595,9 @@ export function drawWarden(ctx, x, y, cell, t) {
 
 /** One full frame of the garden (the panel is hud.js's job). */
 export function drawGarden(ctx, run, geoIn, staticLayer, t, beePixelIn, particles, view = null) {
+  // imagegen Greek backdrop behind the top-down garden.
+  const backdrop = window.__honeywakeBackdrops?.[run.garden.dawn ? 'dawn' : 'night'];
+  if (backdrop) ctx.drawImage(backdrop, 0, 0, LAYOUT.panelX, LAYOUT.height);
   const { maze, garden } = run;
   // Follow camera: view {zoom, focusX, focusY} in full-map pixels. The
   // static layer is supersampled, so the close-up crop stays crisp, and
