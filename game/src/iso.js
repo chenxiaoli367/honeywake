@@ -113,9 +113,9 @@ function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
   const h = g.wallH;
   // Side faces first, then the lit top (Astra 3D pass: AO at bases,
   // seeded leaf microtexture, rim light, atmospheric depth fog).
-  polyTex(ctx, [A, B, lift(B, h), lift(A, h)], 'tex-hedge', 'rgba(8,34,16,0.38)');
-  polyTex(ctx, [B, B2, lift(B2, h), lift(B, h)], 'tex-hedge', 'rgba(14,52,22,0.24)');
-  polyTex(ctx, [A2, A, lift(A, h), lift(A2, h)], 'tex-hedge', 'rgba(14,52,22,0.24)');
+  poly(ctx, [A, B, lift(B, h), lift(A, h)], '#173d1e');
+  poly(ctx, [B, B2, lift(B2, h), lift(B, h)], '#1e5228');
+  poly(ctx, [A2, A, lift(A, h), lift(A2, h)], '#1e5228');
   const ao = ctx.createLinearGradient(0, A.y - h, 0, Math.max(A.y, B.y));
   ao.addColorStop(0.55, 'rgba(12,26,10,0)');
   ao.addColorStop(1, 'rgba(12,26,10,0.42)');
@@ -125,7 +125,7 @@ function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
   ctx.lineTo(lift(B, h).x, lift(B, h).y); ctx.lineTo(lift(A, h).x, lift(A, h).y);
   ctx.closePath(); ctx.fill();
   const top = [lift(A, h), lift(B, h), lift(B2, h), lift(A2, h)];
-  polyTex(ctx, top, 'tex-hedge', 'rgba(255,236,170,0.10)');
+  poly(ctx, top, '#2c6b34');
   // Seeded leaf clusters clipped to the top face.
   ctx.save();
   ctx.beginPath();
@@ -146,6 +146,37 @@ function drawWallBox(ctx, g, pal, a, b, nx, ny, depth01 = 0.5) {
     ctx.fill();
   }
   ctx.restore();
+  // Volumetric leaf clusters: three shaded layers of leaf balls along
+  // the hedge volume — real geometry, not a flat texture.
+  const along = Math.max(3, Math.round(Math.hypot(B.x - A.x, B.y - A.y) / (g.tw * 0.16)));
+  for (let layer = 0; layer < 3; layer++) {
+    for (let k = 0; k <= along; k++) {
+      const f = k / along;
+      const bx = A.x + (B.x - A.x) * f + (A2.x - A.x) * (0.25 + layer * 0.25);
+      const by = A.y + (B.y - A.y) * f + (A2.y - A.y) * (0.25 + layer * 0.25) - h * (0.72 + layer * 0.14);
+      const r = g.tw * (0.085 + rnd() * 0.05);
+      const grad = ctx.createRadialGradient(
+        bx - r * 0.35, by - r * 0.4, r * 0.15, bx, by, r);
+      const lit = layer === 2;
+      grad.addColorStop(0, lit ? '#9fd06a' : '#5da24e');
+      grad.addColorStop(0.55, lit ? '#4c8a3c' : '#2f6b30');
+      grad.addColorStop(1, '#173d1e');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(bx, by, r, r * 0.78, 0, 0, 7);
+      ctx.fill();
+      // individual leaf glints
+      for (let m = 0; m < 5; m++) {
+        ctx.fillStyle = rnd() < 0.5
+          ? 'rgba(215,245,160,0.5)' : 'rgba(20,60,24,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(bx + (rnd() - 0.5) * r * 1.3,
+          by + (rnd() - 0.5) * r, 1.1 + rnd() * 1.4,
+          0.7 + rnd() * 0.8, rnd() * 3.14, 0, 7);
+        ctx.fill();
+      }
+    }
+  }
   // Rim light along the sun-facing top edge.
   ctx.strokeStyle = 'rgba(255,246,200,0.55)';
   ctx.lineWidth = 1.1;
