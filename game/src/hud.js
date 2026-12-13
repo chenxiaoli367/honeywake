@@ -41,6 +41,24 @@ function goldText(ctx, x0, x1) {
   return g;
 }
 
+// Greek key (meander) border: one continuous gold line, drawn as
+// repeating squared spirals — the signature of the god-garden.
+function drawMeander(ctx, x, y, width, colour = 'rgba(212,175,55,0.85)') {
+  const u = 7; // unit
+  ctx.strokeStyle = colour;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (let mx = x; mx + u * 2 <= x + width; mx += u * 2) {
+    ctx.moveTo(mx, y + u);
+    ctx.lineTo(mx + u * 2, y + u);
+    ctx.lineTo(mx + u * 2, y);
+    ctx.lineTo(mx + u * 0.5, y);
+    ctx.lineTo(mx + u * 0.5, y + u * 0.55);
+    ctx.lineTo(mx + u * 1.4, y + u * 0.55);
+  }
+  ctx.stroke();
+}
+
 function label(ctx, text, x, y, colour = '#9db8d8') {
   ctx.fillStyle = colour;
   ctx.font = 'bold 15px Verdana, sans-serif';
@@ -137,9 +155,9 @@ export function drawPanel(ctx, run, t, ui) {
   titleGrad.addColorStop(0.5, '#ffd54f');
   titleGrad.addColorStop(1, '#ff9e57');
   ctx.fillStyle = titleGrad;
-  ctx.font = 'bold 36px Georgia, "Times New Roman", serif';
-  try { ctx.letterSpacing = '1px'; } catch { /* older canvas */ }
-  ctx.fillText('Honeywake', x + 14, 74);
+  ctx.font = 'bold 30px Georgia, "Times New Roman", serif';
+  try { ctx.letterSpacing = '3px'; } catch { /* older canvas */ }
+  ctx.fillText('HONEYWAKE', x + 14, 74);
   try { ctx.letterSpacing = '0px'; } catch { /* older canvas */ }
   // Hairline gold rule under the masthead.
   const rule = ctx.createLinearGradient(x + 14, 0, x + w - 14, 0);
@@ -147,12 +165,14 @@ export function drawPanel(ctx, run, t, ui) {
   rule.addColorStop(1, 'rgba(255,213,79,0)');
   ctx.fillStyle = rule;
   ctx.fillRect(x + 14, 86, w - 28, 1.4);
+
   ctx.fillStyle = pal.accent;
   ctx.font = 'italic 17px Georgia, serif';
   ctx.fillText(run.mode.campaign ? run.garden.name : run.garden.name + '  ·  ' + run.mode.name, x + 16, 104);
   ctx.fillStyle = 'rgba(220,232,255,0.75)';
   ctx.font = '15px Verdana, sans-serif';
   ctx.fillText(run.mode.blurb, x + 16, 128);
+  drawMeander(ctx, x + 14, 136, w - 28);
 
   const colA = x + 16, colB = x + 148;
   ctx.fillStyle = 'rgba(255,255,255,0.055)';
@@ -405,7 +425,8 @@ export function drawSelect(ctx, gardens, previews, selGarden, selMode, t, campai
   ctx.fillStyle = goldText(ctx, LAYOUT.width / 2 - 220, LAYOUT.width / 2 + 220);
   ctx.font = 'bold 56px Georgia, "Times New Roman", serif';
   try { ctx.letterSpacing = '2px'; } catch { /* older canvas */ }
-  ctx.fillText('Honeywake', LAYOUT.width / 2, 84);
+  ctx.fillText('HONEYWAKE', LAYOUT.width / 2, 84);
+  drawMeander(ctx, LAYOUT.width / 2 - 210, 96, 420);
   try { ctx.letterSpacing = '0px'; } catch { /* older canvas */ }
   ctx.fillStyle = '#dbe8ff';
   ctx.font = 'italic 21px Georgia, serif';

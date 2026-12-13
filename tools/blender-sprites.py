@@ -208,3 +208,31 @@ torus((0, -0.10, 0.94), 0.13, 0.04, lock_m, rot=(math.pi / 2, 0, 0), name="shack
 render("gate")
 
 print("sprites done:", sorted(os.listdir(OUT)))
+
+# Temple hive: marble platform, four Doric columns, pediment, golden dome.
+reset()
+marble = mat("marble", (0.96, 0.93, 0.87), 0.38)
+marble2 = mat("marble2", (0.88, 0.84, 0.76), 0.45)
+temple_gold = mat("templegold", (0.85, 0.64, 0.16), 0.32, metallic=0.75,
+                  emission=(0.55, 0.38, 0.08))
+cube((0, 0, 0.10), (0.78, 0.62, 0.10), marble2, name="platform")
+cube((0, 0, 0.24), (0.68, 0.52, 0.06), marble, name="step")
+for sx in (-0.52, -0.18, 0.18, 0.52):
+    bpy.ops.mesh.primitive_cylinder_add(location=(sx, -0.38, 0.68), radius=0.085,
+                                        depth=0.82, vertices=20)
+    col = bpy.context.object
+    col.data.materials.append(marble)
+    bpy.ops.object.shade_smooth()
+    cube((sx, -0.38, 1.12), (0.12, 0.12, 0.05), marble2, name="capital")
+cube((0, 0.18, 0.68), (0.58, 0.30, 0.42), mat("cella", (0.30, 0.22, 0.14), 0.7), name="cella")
+cube((0, -0.05, 1.20), (0.78, 0.58, 0.07), marble, name="architrave")
+# Pediment: triangular prism via rotated cube pair approximation.
+for side in (-1, 1):
+    roof = cube((side * 0.38, -0.05, 1.42), (0.46, 0.58, 0.06), marble2,
+                rot=(0, side * 0.52, 0), name="pediment")
+sphere((0, -0.05, 1.52), (0.30, 0.30, 0.26), temple_gold, "dome")
+sphere((0, -0.05, 1.82), (0.09, 0.09, 0.09), temple_gold, "finial")
+sphere((0, -0.42, 0.62), (0.17, 0.08, 0.24),
+       mat("glowdoor", (1.0, 0.80, 0.35), 0.4, emission=(1.0, 0.72, 0.22)), "glowdoor")
+render("hive")
+print("temple hive done")

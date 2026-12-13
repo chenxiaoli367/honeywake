@@ -104,12 +104,57 @@ export function drawIso(ctx, run, t, beeCell) {
   const pal = garden.palette;
   const g = isoGeometry(maze);
 
-  // Sky and ground apron.
+  // Aegean sky: dawn melts from mist-violet to peach gold; night is
+  // deep Aegean blue. The garden floats on a marble platform in cloud.
   const sky = ctx.createLinearGradient(0, 0, 0, LAYOUT.height);
-  sky.addColorStop(0, pal.sky);
-  sky.addColorStop(1, pal.deep);
+  if (garden.dawn) {
+    sky.addColorStop(0, '#8d7bb8');
+    sky.addColorStop(0.45, '#e8a37c');
+    sky.addColorStop(1, '#f7c489');
+  } else {
+    sky.addColorStop(0, pal.sky);
+    sky.addColorStop(1, pal.deep);
+  }
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, LAYOUT.panelX, LAYOUT.height);
+  // Distant Olympus silhouette.
+  ctx.fillStyle = garden.dawn ? 'rgba(90,70,120,0.35)' : 'rgba(8,14,34,0.55)';
+  ctx.beginPath();
+  ctx.moveTo(0, 560);
+  ctx.lineTo(150, 430); ctx.lineTo(300, 520); ctx.lineTo(470, 400);
+  ctx.lineTo(640, 530); ctx.lineTo(820, 440); ctx.lineTo(976, 540);
+  ctx.lineTo(976, 800); ctx.lineTo(0, 800);
+  ctx.closePath(); ctx.fill();
+  // Marble platform under the maze diamond.
+  const corners = [proj(g, 0, 0), proj(g, maze.cols, 0),
+    proj(g, maze.cols, maze.rows), proj(g, 0, maze.rows)];
+  const drop = g.tw * 0.55;
+  ctx.fillStyle = garden.dawn ? '#d9c8ae' : '#5a6480';
+  ctx.beginPath();
+  ctx.moveTo(corners[3].x, corners[3].y);
+  ctx.lineTo(corners[2].x, corners[2].y);
+  ctx.lineTo(corners[2].x, corners[2].y + drop);
+  ctx.lineTo(corners[3].x, corners[3].y + drop);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = garden.dawn ? '#c4ae8e' : '#48526e';
+  ctx.beginPath();
+  ctx.moveTo(corners[1].x, corners[1].y);
+  ctx.lineTo(corners[2].x, corners[2].y);
+  ctx.lineTo(corners[2].x, corners[2].y + drop);
+  ctx.lineTo(corners[1].x, corners[1].y + drop);
+  ctx.closePath(); ctx.fill();
+  // Cloud sea drifting around the platform.
+  for (let i = 0; i < 22; i++) {
+    const cx = (i * 149.7 + Math.sin(t * 0.12 + i * 2.3) * 26 + 1024) % 1024 - 24;
+    const cy = 618 + (i % 5) * 38 + Math.cos(t * 0.09 + i) * 6;
+    const cr = 52 + (i % 4) * 22;
+    const cloud = ctx.createRadialGradient(cx, cy, 0, cx, cy, cr);
+    const tint = garden.dawn ? '255,238,220' : '190,205,235';
+    cloud.addColorStop(0, `rgba(${tint},0.50)`);
+    cloud.addColorStop(1, `rgba(${tint},0)`);
+    ctx.fillStyle = cloud;
+    ctx.beginPath(); ctx.ellipse(cx, cy, cr * 1.7, cr * 0.52, 0, 0, 7); ctx.fill();
+  }
   drawGlow(ctx, 110, 92, garden.dawn ? 170 : 110,
     garden.dawn ? 'rgba(255,180,80,0.85)' : 'rgba(255,238,180,0.5)');
   ctx.fillStyle = garden.dawn ? '#fff3c4' : '#f7ead0';
@@ -201,7 +246,7 @@ export function drawIso(ctx, run, t, beeCell) {
     });
   }
   entity(maze.exit, (x, y) => {
-    if (!sprite(ctx, 'hive', x, y, g.tw * 1.45)) {
+    if (!sprite(ctx, 'hive', x, y, g.tw * 1.85)) {
       drawHive(ctx, x, y, g.tw * 1.05, t, pollenDone(run));
     }
     ctx.fillStyle = '#ffd54f';
@@ -255,6 +300,21 @@ export function drawIso(ctx, run, t, beeCell) {
     ctx.fillStyle = fog;
     ctx.fillRect(0, 0, LAYOUT.panelX, LAYOUT.height);
   }
+
+  // Three shafts of morning light with gold dust.
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const bx of [180, 430, 700]) {
+    const beam = ctx.createLinearGradient(bx, 0, bx + 260, 800);
+    beam.addColorStop(0, garden.dawn ? 'rgba(255,220,150,0.10)' : 'rgba(200,220,255,0.06)');
+    beam.addColorStop(1, 'rgba(255,220,150,0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(bx, 0); ctx.lineTo(bx + 90, 0);
+    ctx.lineTo(bx + 380, 800); ctx.lineTo(bx + 190, 800);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
 
   // Fireflies drifting over the hedges.
   for (let i = 0; i < 26; i++) {
